@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(Redline LANGUAGES CXX)
+
+if(NOT WIN32)
+    message(FATAL_ERROR "Redline targets Windows only (ADLX is a Windows API).")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
+add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+
+include(cmake/FetchADLX.cmake)
+
+add_subdirectory(src/core)
+add_subdirectory(tools/probe)
