@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Redline.Native;
 
 // Mirrors src/core/include/redline/redline.h. Keep both in sync.
-internal static class RedlineNative
+public static class RedlineNative
 {
     private const string Dll = "redline_core.dll";
 

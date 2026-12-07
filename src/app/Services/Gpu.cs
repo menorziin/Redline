@@ -13,7 +13,7 @@ public sealed class RedlineException(int status, string action)
 
 public readonly record struct IntRange(int Min, int Max, int Step)
 {
-    internal static IntRange From(Range r) => new(r.Min, r.Max, Math.Max(r.Step, 1));
+    internal static IntRange From(RedlineNative.Range r) => new(r.Min, r.Max, Math.Max(r.Step, 1));
     public bool IsValid => Max > Min;
 }
 
