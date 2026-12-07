@@ -1,0 +1,140 @@
+# Redline feature map
+
+This document maps what AMD Software: Adrenalin Edition does today (driver 26.x, late 2026) to how Redline can do the same with only the display driver installed. It is the reference for the roadmap: every feature gets an API source, the known caveats and a priority.
+
+Priorities: **P0** core, needed for a first usable release · **P1** expected by most users · **P2** nice to have · **Out** not planned.
+
+## How Redline talks to the driver
+
+Redline uses three layers:
+
+| Layer | What it covers | License / notes |
+|---|---|---|
+| **ADLX** (`amdadlx64.dll`, ships with the driver) | Global 3D settings, GPU tuning, metrics, display settings, multimedia, FSR upgrade toggles | SDK under AMD's own agreement, fetched at build time, not vendored |
+| **ADL** (`atiadlxx.dll`, ships with the driver) | Per-application profiles (the driver's profile database), custom resolutions, Eyefinity, a few settings ADLX does not expose | ADL SDK headers are MIT ([display-library](https://github.com/GPUOpen-LibrariesAndSDKs/display-library)) |
+| **Redline's own code** | FSR DLL manager, game scanner, notifications/overlay, metric logging, driver update check, tray service, settings persistence | MIT |
+
+Per-game settings are the key reason for using ADL. In ADLX, the 3D settings are global. Adrenalin's per-game profiles live in the driver's application profile database, which is reached through the `ADL2_ApplicationProfiles_*` API. The driver-level FSR override flags are stored there too, per executable. Community tools have found property names such as `FsrOverride`, `FsrOvr_WListed`, `FsrOvrDLLPath`, `MlfiOverride`, `MfgOverride`/`MfgRatio` and `NrcOverride`. AMD does not document these properties, so Redline must treat them as unstable and check them against each new driver.
+
+## Gaming → Graphics
+
+| Feature | Source | Priority | Notes |
+|---|---|---|---|
+| FSR ML Upscaling upgrade (driver override) | ADLX `IADLX3DFidelityFXSuperResolution` + ADL app profile whitelist | P0 | Needs DX12 games with a signed FSR 3.1+ DLL |
+| FSR ML Frame Generation upgrade | ADLX `IADLX3DFidelityFXFrameGenUpgrade` (enable + ratio) + ADL app profile | P0 | ADLX 2.0 exposes only the 2x ratio. MFG ratios exist in newer drivers as hidden profile properties |
+| FSR DLL updater (per game folder) | Redline: scanner + downloader + backup | P0 | Downloads signed DLLs from official FSR SDK releases. Works without the driver whitelist |
+| FSR override library path per game | ADL app profile (`FsrOvrDLLPath`, undocumented) | P2 | Could let the driver load a newer FSR library without touching game files. Needs testing |
+| Ray Regeneration / Radiance Caching overrides | ADL app profile (undocumented) | P2 | Hidden in current drivers. Expose once AMD ships them |
+| Radeon Anti-Lag (incl. level) | ADLX `IADLX3DAntiLag` / `IADLX3DAntiLag1` | P0 | Anti-Lag 2 is per game and must be integrated by the game. Driver toggle only |
+| Radeon Chill (min/max FPS) | ADLX `IADLX3DChill` | P1 | Mutually exclusive with Anti-Lag/Boost: enforce in the UI |
+| Radeon Boost (min resolution) | ADLX `IADLX3DBoost` | P1 | |
+| Radeon Image Sharpening (games) | ADLX `IADLX3DImageSharpening` | P1 | |
+| Image Sharpening (desktop) | ADLX `IADLX3DImageSharpenDesktop` | P2 | |
+| Radeon Super Resolution (RSR) | ADLX `IADLX3DRadeonSuperResolution` | P1 | Enabling RSR also turns on GPU scaling |
+| AMD Fluid Motion Frames (AFMF) | ADLX `IADLX3DAMDFluidMotionFrames(1)` | P2 / research | **Reportedly does not activate without AMD Software running:** the Adrenalin service signals the game process. A driver-only setup may need Redline to replicate that mechanism, which is unknown |
+| Enhanced Sync | ADLX `IADLX3DEnhancedSync` | P1 | |
+| Wait for Vertical Refresh | ADLX `IADLX3DWaitForVerticalRefresh` | P1 | |
+| Frame Rate Target Control | ADLX `IADLX3DFrameRateTargetControl` | P1 | Known driver issue: with several GPUs, all use the first GPU's value |
+| Anti-Aliasing mode/method/level, MLAA | ADLX `IADLX3DAntiAliasing`, `IADLX3DMorphologicalAntiAliasing` | P2 | Mostly useful for old DX9 games |
+| Anisotropic Filtering | ADLX `IADLX3DAnisotropicFiltering` | P2 | |
+| Tessellation mode/level | ADLX `IADLX3DTessellation` | P2 | |
+| Texture Filtering Quality, Surface Format Optimization, OpenGL Triple Buffering, 10-bit pixel format | ADL app profile / registry | P2 | Not in ADLX |
+| Reset Shader Cache | ADLX `IADLX3DResetShaderCache` | P1 | |
+| HYPR-RX / HYPR-RX Eco | Redline preset | P1 | Not a driver feature, only a bundle of the settings above (Anti-Lag + Boost + RSR/AFMF, Chill for Eco). Implement as built-in presets |
+| Per-game profiles | ADL `ADL2_ApplicationProfiles_*` | P1 | Driver quirk: paths are matched in insertion order, so ordering matters. Settings apply to every GPU |
+| Game library / detection | Redline: Steam, Epic, GOG, Xbox scan | P1 | Shared with the FSR DLL updater |
+
+## Performance → Tuning
+
+| Feature | Source | Priority | Notes |
+|---|---|---|---|
+| Presets (Quiet, Balanced, Rage, Turbo, Power Saver) | ADLX `IADLXGPUPresetTuning` | P0 | |
+| Auto Undervolt / Auto OC GPU / Auto OC VRAM | ADLX `IADLXGPUAutoTuning` | P0 | Long-running; show progress and allow cancel |
+| Manual GPU clock (min/max), voltage | ADLX `IADLXManualGraphicsTuning1/2` | P0 | Older GPUs use per-state tuning (`GetGPUTuningStates`), newer ones min/max frequency + voltage (`IADLXManualGraphicsTuning2`) |
+| Manual VRAM clock, memory timing | ADLX `IADLXManualVRAMTuning1/2` | P1 | |
+| Power limit, TDC limit | ADLX `IADLXManualPowerTuning(1)` | P0 | |
+| Fan curve, Zero RPM, min acoustic limit, target/min fan speed | ADLX `IADLXManualFanTuning(1)` | P0 | Fan curve resets after driver resets are a common Adrenalin complaint: Redline should watch for resets and reapply |
+| Stress test | ADLX `IADLXSystem3::StartStressTest` | P1 | |
+| Tuning profiles (save/load/share) | Redline (JSON) | P0 | |
+| Reapply on boot / after driver timeout | Redline tray service + ADLX tuning events | P0 | Reapply automatically, with a "last profile crashed, back to stock" guard |
+| Smart Access Memory status/toggle | ADLX `IADLXSmartAccessMemory` | P2 | |
+| SmartShift (laptops) | ADLX `IADLXSmartShiftMax/Eco` | Out | Desktop focus |
+
+## Performance → Metrics
+
+| Feature | Source | Priority | Notes |
+|---|---|---|---|
+| GPU usage, clocks, temps (edge/hotspot/memory/intake), power (TBP), fan RPM, VRAM, voltage | ADLX `IADLXGPUMetrics` (1–3) | P0 | |
+| CPU usage, system RAM, SmartShift | ADLX `IADLXSystemMetrics(1)` | P1 | |
+| FPS | ADLX `IADLXFPS` / `GetFPSHistory` | P1 | Alternative: PresentMon (MIT) for frame times, 1% lows, latency |
+| History graphs + CSV logging | Redline (`GetGPUMetricsHistory` + own logger) | P1 | |
+| In-game metrics overlay | Redline | P2 | Needs an injected or composited overlay. Start with a borderless always-on-top window. Avoid injection in games with anti-cheat |
+| Apps using the GPU | ADLX `IADLXApplication` list | P2 | |
+
+## Display
+
+| Feature | Source | Priority | Notes |
+|---|---|---|---|
+| FreeSync on/off, FreeSync color accuracy | ADLX `IADLXDisplayFreeSync`, `GetFreeSyncColorAccuracy` | P0 | |
+| Virtual Super Resolution | ADLX `IADLXDisplayVSR` | P1 | |
+| GPU scaling, scaling mode, integer scaling | ADLX `IADLXDisplayGPUScaling`, `IADLXDisplayScalingMode`, `IADLXDisplayIntegerScaling` | P1 | |
+| Color depth, pixel format | ADLX `IADLXDisplayColorDepth`, `IADLXDisplayPixelFormat` | P1 | Warn when only 4:2:x formats are offered (bandwidth) |
+| Custom color (brightness, contrast, saturation, hue, temperature) | ADLX `IADLXDisplayCustomColor` | P1 | Per-game color needs ADL app profiles |
+| Gamma, gamut, 3D LUT | ADLX `IADLXDisplayGamma`, `IADLXDisplayGamut`, `IADLXDisplay3DLUT` | P2 | Some calls fail with HDR on |
+| Custom resolutions | ADLX `IADLXDisplayCustomResolution` / ADL `CustomizedMode` | P2 | |
+| HDCP, display blanking, connectivity experience (DP link), dynamic refresh rate | ADLX display settings | P2 | |
+| Eyefinity | ADLX `IADLXSimpleEyefinity` / ADL | P2 | |
+| Color deficiency correction | not found in ADLX | Out (for now) | |
+
+## Video
+
+| Feature | Source | Priority | Notes |
+|---|---|---|---|
+| Video Upscale (sharpness) | ADLX `IADLXVideoUpscale` | P2 | |
+| Video Super Resolution | ADLX `IADLXVideoSuperResolution` | P2 | |
+
+## Record & Stream
+
+| Feature | Source | Priority | Notes |
+|---|---|---|---|
+| Recording, Instant Replay, streaming, screenshots, AV1/HEVC/AVC | AMF encoder SDK (MIT) | Out | Large scope, and OBS already covers it well. Revisit later; a minimal Instant Replay on AMF would be the only candidate |
+| AMD Noise Suppression | — | Out | |
+
+## System
+
+| Feature | Source | Priority | Notes |
+|---|---|---|---|
+| GPU/driver info, VBIOS, PCIe link | ADLX `IADLXGPU(1–3)` | P0 | Already in `redline-probe` |
+| Driver update check | Redline: compare installed version with AMD's release list | P1 | Offer a "Driver Only" install hint; optional block of Windows Update driver replacement |
+| Hotkeys | Redline | P1 | Toggle profiles, overlay, FSR |
+| Notifications ("FSR 4 active · ML FG 2x") | Redline: module inspection of the game process + Windows toast | P1 | Replaces the Adrenalin in-game popup, which is drawn by the AMD Software overlay, not by the driver |
+| Import/export of all settings | Redline (JSON) | P1 | |
+| Multi-Plane Overlay toggle | Registry | P2 | Common fix for flicker/stutter |
+| AMD Chat, AI Bundle, Link | — | Out | Not GPU control |
+| Bug report tool | — | Out | Link to AMD's tool instead |
+
+## Driver-only caveats to verify with `redline-probe`
+
+- Whether the ML FSR upscaling/FG upgrades work with no AMD Software process running.
+- AFMF activation without AMD Software (reportedly broken; see above).
+- Which ADLX calls return `ADLX_NOT_SUPPORTED` only because the UI component is missing.
+- Settings persistence across reboots and driver timeouts (tuning is known to reset).
+
+## Prior art
+
+| Project | What it does | Use in Redline |
+|---|---|---|
+| [RadeonTuner](https://github.com/dumbie/RadeonTuner) | Lightweight Adrenalin alternative for driver-only installs, uses ADLX + ADL | **No license**, so its code cannot be copied or adapted. Read its notes on driver quirks only; all Redline code is written independently |
+| AMD GPU Profile Manager | Edits the driver profile database, FSR whitelisting | Reference for the profile-database approach |
+| OptiScaler | Upscaler/FG wrapper for unsupported games | Out of scope (injection). Could be detected and reported |
+| DLSS Swapper | DLL swapping, including FSR | Reference for the game scanner UX. Check its license before reusing anything |
+| PresentMon | Frame time capture | Candidate dependency for FPS/latency metrics (MIT) |
+
+## Milestones
+
+1. **Probe** (done): capability report under driver-only install.
+2. **Core app**: WinUI 3 shell, tray service, monitoring, presets, auto/manual tuning, fan curve, power limit, profiles, reapply-on-boot.
+3. **Graphics & display**: global 3D settings, HYPR-RX-style presets, FreeSync/VSR/scaling/color.
+4. **FSR**: driver toggles, game scanner, DLL updater with backup, launch notifications.
+5. **Per-game profiles** through ADL application profiles.
+6. **Polish**: hotkeys, metric logging, driver update check, overlay.

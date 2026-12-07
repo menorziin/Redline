@@ -12,6 +12,8 @@ Redline is meant to run with **only the AMD display driver installed** (the "Dri
 
 ## Roadmap
 
+See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrenalin and the API behind each feature.
+
 - [x] **Probe**: read-only check of which ADLX features work on the machine
 - [ ] Monitoring (clocks, temperatures, power, fans)
 - [ ] Fan curve
