@@ -1,0 +1,149 @@
+/*
+ * Redline core C API.
+ *
+ * Shared by the tray service (C++) and the app (C# via P/Invoke), so it
+ * only uses plain C types. Every function returns an rl_status: 0 on
+ * success, a negative Redline error or a positive ADLX_RESULT otherwise.
+ * The API is not reentrant across threads; callers serialize access.
+ */
+#ifndef REDLINE_H
+#define REDLINE_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#if defined(REDLINE_BUILD_DLL)
+#define RL_API __declspec(dllexport)
+#else
+#define RL_API __declspec(dllimport)
+#endif
+
+#define RL_API_VERSION 1
+
+typedef int32_t rl_status;
+
+enum {
+    RL_OK = 0,
+    RL_E_NOT_INITIALIZED = -1,
+    RL_E_BAD_GPU = -2,
+    RL_E_NOT_SUPPORTED = -3,
+    RL_E_INVALID_ARG = -4,
+    RL_E_BUFFER_TOO_SMALL = -5,
+    RL_E_IO = -6,
+    RL_E_PARSE = -7,
+};
+
+typedef struct rl_range {
+    int32_t min;
+    int32_t max;
+    int32_t step;
+} rl_range;
+
+/* Bits of rl_metrics.valid telling which fields were filled. */
+enum {
+    RL_METRIC_USAGE = 1 << 0,
+    RL_METRIC_CLOCK = 1 << 1,
+    RL_METRIC_VRAM_CLOCK = 1 << 2,
+    RL_METRIC_TEMP = 1 << 3,
+    RL_METRIC_HOTSPOT = 1 << 4,
+    RL_METRIC_MEM_TEMP = 1 << 5,
+    RL_METRIC_POWER = 1 << 6,
+    RL_METRIC_FAN = 1 << 7,
+    RL_METRIC_VRAM = 1 << 8,
+    RL_METRIC_VOLTAGE = 1 << 9,
+};
+
+typedef struct rl_metrics {
+    uint32_t valid;
+    double usage_pct;
+    int32_t clock_mhz;
+    int32_t vram_clock_mhz;
+    double temp_c;
+    double hotspot_c;
+    double mem_temp_c;
+    double board_power_w;
+    int32_t fan_rpm;
+    int32_t vram_used_mb;
+    int32_t voltage_mv;
+} rl_metrics;
+
+typedef enum rl_preset {
+    RL_PRESET_NONE = -1, /* manual or unknown */
+    RL_PRESET_POWER_SAVER = 0,
+    RL_PRESET_QUIET = 1,
+    RL_PRESET_BALANCED = 2,
+    RL_PRESET_TURBO = 3,
+    RL_PRESET_RAGE = 4,
+} rl_preset;
+
+typedef struct rl_fan_point {
+    int32_t temp_c;
+    int32_t speed_pct;
+} rl_fan_point;
+
+/* Lifetime */
+RL_API int32_t rl_api_version(void);
+RL_API rl_status rl_init(void);
+RL_API void rl_shutdown(void);
+/* Name of a status code, for logs. Never NULL. */
+RL_API const char* rl_status_name(rl_status status);
+
+/* GPUs. Strings are UTF-8 and always NUL-terminated when RL_OK. */
+RL_API rl_status rl_gpu_count(int32_t* count);
+RL_API rl_status rl_gpu_name(int32_t gpu, char* buf, int32_t len);
+RL_API rl_status rl_gpu_driver_version(int32_t gpu, char* buf, int32_t len);
+RL_API rl_status rl_gpu_vram_total(int32_t gpu, int32_t* mb);
+
+/* Live metrics */
+RL_API rl_status rl_metrics_get(int32_t gpu, rl_metrics* out);
+
+/* Tuning: presets */
+RL_API rl_status rl_preset_supported(int32_t gpu, rl_preset preset, int32_t* supported);
+RL_API rl_status rl_preset_get(int32_t gpu, rl_preset* preset);
+RL_API rl_status rl_preset_set(int32_t gpu, rl_preset preset);
+
+/* Tuning: power limit (percent offset) */
+RL_API rl_status rl_power_limit_range(int32_t gpu, rl_range* range);
+RL_API rl_status rl_power_limit_get(int32_t gpu, int32_t* value);
+RL_API rl_status rl_power_limit_set(int32_t gpu, int32_t value);
+
+/* Tuning: GPU clock (MHz) and voltage (mV) */
+RL_API rl_status rl_gfx_ranges(int32_t gpu, rl_range* min_freq, rl_range* max_freq, rl_range* voltage);
+RL_API rl_status rl_gfx_get(int32_t gpu, int32_t* min_freq, int32_t* max_freq, int32_t* voltage);
+RL_API rl_status rl_gfx_set(int32_t gpu, int32_t min_freq, int32_t max_freq, int32_t voltage);
+
+/* Tuning: fans */
+RL_API rl_status rl_fan_ranges(int32_t gpu, rl_range* speed_pct, rl_range* temp_c);
+RL_API rl_status rl_fan_curve_get(int32_t gpu, rl_fan_point* points, int32_t capacity, int32_t* count);
+RL_API rl_status rl_fan_curve_set(int32_t gpu, const rl_fan_point* points, int32_t count);
+RL_API rl_status rl_fan_zero_rpm_supported(int32_t gpu, int32_t* supported);
+RL_API rl_status rl_fan_zero_rpm_get(int32_t gpu, int32_t* enabled);
+RL_API rl_status rl_fan_zero_rpm_set(int32_t gpu, int32_t enabled);
+
+/* Tuning: factory state */
+RL_API rl_status rl_tuning_is_factory(int32_t gpu, int32_t* factory);
+RL_API rl_status rl_tuning_reset(int32_t gpu);
+
+/*
+ * Profiles: JSON files written by the app (see docs/PROFILE.md).
+ * rl_profile_apply applies every section present in the file and skips
+ * the rest. rl_profile_needs_reapply reports whether the GPU drifted
+ * back to factory settings while the profile expects custom tuning,
+ * which is what happens after a driver timeout or a reboot.
+ */
+RL_API rl_status rl_profile_apply(const wchar_t* path);
+RL_API rl_status rl_profile_needs_reapply(const wchar_t* path, int32_t* needed);
+/* Whether the service should apply the profile when it starts. */
+RL_API rl_status rl_profile_apply_on_startup(const wchar_t* path, int32_t* enabled);
+
+/* Human-readable capability report (same text as redline-probe). */
+RL_API rl_status rl_report(char* buf, int32_t len, int32_t* needed);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* REDLINE_H */

@@ -1,0 +1,663 @@
+// Implementation of the C API in include/redline/redline.h.
+
+#include "redline/redline.h"
+
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "adlx_session.h"
+#include "profile.h"
+#include "system_report.h"
+#include "SDK/Include/IGPUManualFanTuning.h"
+#include "SDK/Include/IGPUManualGFXTuning.h"
+#include "SDK/Include/IGPUManualPowerTuning.h"
+#include "SDK/Include/IGPUPresetTuning.h"
+#include "SDK/Include/IGPUTuning.h"
+#include "SDK/Include/IPerformanceMonitoring2.h"
+#include "SDK/Include/ISystem2.h"
+
+using namespace adlx;
+
+namespace {
+
+struct State {
+    std::unique_ptr<redline::AdlxSession> session;
+    std::vector<IADLXGPUPtr> gpus;
+    IADLXGPUTuningServicesPtr tuning;
+    IADLXPerformanceMonitoringServicesPtr perf;
+};
+
+State* g_state = nullptr;
+
+rl_status fromAdlx(ADLX_RESULT res)
+{
+    if (ADLX_SUCCEEDED(res))
+        return RL_OK;
+    if (res == ADLX_NOT_SUPPORTED)
+        return RL_E_NOT_SUPPORTED;
+    return static_cast<rl_status>(res);
+}
+
+rl_status gpuAt(int32_t index, IADLXGPUPtr& out)
+{
+    if (!g_state)
+        return RL_E_NOT_INITIALIZED;
+    if (index < 0 || index >= static_cast<int32_t>(g_state->gpus.size()))
+        return RL_E_BAD_GPU;
+    out = g_state->gpus[index];
+    return RL_OK;
+}
+
+rl_status copyString(const char* src, char* buf, int32_t len)
+{
+    if (!buf || len <= 0)
+        return RL_E_INVALID_ARG;
+    const size_t n = src ? std::strlen(src) : 0;
+    if (n + 1 > static_cast<size_t>(len))
+        return RL_E_BUFFER_TOO_SMALL;
+    if (n)
+        std::memcpy(buf, src, n);
+    buf[n] = '\0';
+    return RL_OK;
+}
+
+rl_range toRange(const ADLX_IntRange& r)
+{
+    return rl_range{r.minValue, r.maxValue, r.step};
+}
+
+// Fetches a tuning interface that ADLX hands out as IADLXInterface and
+// casts it to the concrete type, after checking support.
+template <class Ptr>
+rl_status tuningInterface(int32_t gpu, Ptr& out,
+                          ADLX_RESULT (ADLX_STD_CALL IADLXGPUTuningServices::*isSupported)(IADLXGPU*, adlx_bool*),
+                          ADLX_RESULT (ADLX_STD_CALL IADLXGPUTuningServices::*get)(IADLXGPU*, IADLXInterface**))
+{
+    IADLXGPUPtr g;
+    rl_status st = gpuAt(gpu, g);
+    if (st != RL_OK)
+        return st;
+    if (g_state->tuning == nullptr)
+        return RL_E_NOT_SUPPORTED;
+
+    IADLXGPUTuningServices* svc = g_state->tuning;
+    adlx_bool supported = false;
+    ADLX_RESULT res = (svc->*isSupported)(g, &supported);
+    if (ADLX_FAILED(res))
+        return fromAdlx(res);
+    if (!supported)
+        return RL_E_NOT_SUPPORTED;
+
+    IADLXInterfacePtr itf;
+    res = (svc->*get)(g, &itf);
+    if (ADLX_FAILED(res))
+        return fromAdlx(res);
+    out = Ptr(itf);
+    return out == nullptr ? RL_E_NOT_SUPPORTED : RL_OK;
+}
+
+rl_status presetTuning(int32_t gpu, IADLXGPUPresetTuningPtr& out)
+{
+    return tuningInterface(gpu, out, &IADLXGPUTuningServices::IsSupportedPresetTuning,
+                           &IADLXGPUTuningServices::GetPresetTuning);
+}
+
+rl_status powerTuning(int32_t gpu, IADLXManualPowerTuningPtr& out)
+{
+    return tuningInterface(gpu, out, &IADLXGPUTuningServices::IsSupportedManualPowerTuning,
+                           &IADLXGPUTuningServices::GetManualPowerTuning);
+}
+
+rl_status gfxTuning(int32_t gpu, IADLXManualGraphicsTuning2Ptr& out)
+{
+    return tuningInterface(gpu, out, &IADLXGPUTuningServices::IsSupportedManualGFXTuning,
+                           &IADLXGPUTuningServices::GetManualGFXTuning);
+}
+
+rl_status fanTuning(int32_t gpu, IADLXManualFanTuningPtr& out)
+{
+    return tuningInterface(gpu, out, &IADLXGPUTuningServices::IsSupportedManualFanTuning,
+                           &IADLXGPUTuningServices::GetManualFanTuning);
+}
+
+} // namespace
+
+extern "C" {
+
+RL_API int32_t rl_api_version(void)
+{
+    return RL_API_VERSION;
+}
+
+RL_API rl_status rl_init(void)
+{
+    if (g_state)
+        return RL_OK;
+
+    auto state = std::make_unique<State>();
+    state->session = std::make_unique<redline::AdlxSession>();
+    if (!state->session->ok())
+        return fromAdlx(state->session->lastResult());
+
+    IADLXSystem* sys = state->session->system();
+    IADLXGPUListPtr list;
+    ADLX_RESULT res = sys->GetGPUs(&list);
+    if (ADLX_FAILED(res) || list == nullptr)
+        return ADLX_FAILED(res) ? fromAdlx(res) : RL_E_NOT_SUPPORTED;
+
+    for (adlx_uint i = list->Begin(); i != list->End(); ++i) {
+        IADLXGPUPtr gpu;
+        if (ADLX_SUCCEEDED(list->At(i, &gpu)) && gpu != nullptr)
+            state->gpus.push_back(gpu);
+    }
+    sys->GetGPUTuningServices(&state->tuning);
+    sys->GetPerformanceMonitoringServices(&state->perf);
+
+    g_state = state.release();
+    return RL_OK;
+}
+
+RL_API void rl_shutdown(void)
+{
+    // Interfaces must be released before the session terminates ADLX.
+    if (!g_state)
+        return;
+    g_state->gpus.clear();
+    g_state->tuning = nullptr;
+    g_state->perf = nullptr;
+    delete g_state;
+    g_state = nullptr;
+}
+
+RL_API const char* rl_status_name(rl_status status)
+{
+    switch (status) {
+    case RL_OK: return "RL_OK";
+    case RL_E_NOT_INITIALIZED: return "RL_E_NOT_INITIALIZED";
+    case RL_E_BAD_GPU: return "RL_E_BAD_GPU";
+    case RL_E_NOT_SUPPORTED: return "RL_E_NOT_SUPPORTED";
+    case RL_E_INVALID_ARG: return "RL_E_INVALID_ARG";
+    case RL_E_BUFFER_TOO_SMALL: return "RL_E_BUFFER_TOO_SMALL";
+    case RL_E_IO: return "RL_E_IO";
+    case RL_E_PARSE: return "RL_E_PARSE";
+    default: return redline::resultName(static_cast<ADLX_RESULT>(status));
+    }
+}
+
+RL_API rl_status rl_gpu_count(int32_t* count)
+{
+    if (!count)
+        return RL_E_INVALID_ARG;
+    if (!g_state)
+        return RL_E_NOT_INITIALIZED;
+    *count = static_cast<int32_t>(g_state->gpus.size());
+    return RL_OK;
+}
+
+RL_API rl_status rl_gpu_name(int32_t gpu, char* buf, int32_t len)
+{
+    IADLXGPUPtr g;
+    rl_status st = gpuAt(gpu, g);
+    if (st != RL_OK)
+        return st;
+    const char* name = nullptr;
+    ADLX_RESULT res = g->Name(&name);
+    return ADLX_SUCCEEDED(res) ? copyString(name, buf, len) : fromAdlx(res);
+}
+
+RL_API rl_status rl_gpu_driver_version(int32_t gpu, char* buf, int32_t len)
+{
+    IADLXGPUPtr g;
+    rl_status st = gpuAt(gpu, g);
+    if (st != RL_OK)
+        return st;
+    IADLXGPU2Ptr g2(g);
+    if (g2 == nullptr)
+        return RL_E_NOT_SUPPORTED;
+    const char* ver = nullptr;
+    ADLX_RESULT res = g2->DriverVersion(&ver);
+    return ADLX_SUCCEEDED(res) ? copyString(ver, buf, len) : fromAdlx(res);
+}
+
+RL_API rl_status rl_gpu_vram_total(int32_t gpu, int32_t* mb)
+{
+    if (!mb)
+        return RL_E_INVALID_ARG;
+    IADLXGPUPtr g;
+    rl_status st = gpuAt(gpu, g);
+    if (st != RL_OK)
+        return st;
+    adlx_uint v = 0;
+    ADLX_RESULT res = g->TotalVRAM(&v);
+    *mb = static_cast<int32_t>(v);
+    return fromAdlx(res);
+}
+
+RL_API rl_status rl_metrics_get(int32_t gpu, rl_metrics* out)
+{
+    if (!out)
+        return RL_E_INVALID_ARG;
+    *out = {};
+    IADLXGPUPtr g;
+    rl_status st = gpuAt(gpu, g);
+    if (st != RL_OK)
+        return st;
+    if (g_state->perf == nullptr)
+        return RL_E_NOT_SUPPORTED;
+
+    IADLXGPUMetricsSupportPtr support;
+    ADLX_RESULT res = g_state->perf->GetSupportedGPUMetrics(g, &support);
+    if (ADLX_FAILED(res) || support == nullptr)
+        return fromAdlx(res);
+    IADLXGPUMetricsPtr m;
+    res = g_state->perf->GetCurrentGPUMetrics(g, &m);
+    if (ADLX_FAILED(res) || m == nullptr)
+        return fromAdlx(res);
+
+    adlx_bool ok = false;
+    adlx_double d = 0;
+    adlx_int i = 0;
+    auto has = [&](ADLX_RESULT r) { return ADLX_SUCCEEDED(r) && ok; };
+
+    if (has(support->IsSupportedGPUUsage(&ok)) && ADLX_SUCCEEDED(m->GPUUsage(&d))) {
+        out->usage_pct = d;
+        out->valid |= RL_METRIC_USAGE;
+    }
+    if (has(support->IsSupportedGPUClockSpeed(&ok)) && ADLX_SUCCEEDED(m->GPUClockSpeed(&i))) {
+        out->clock_mhz = i;
+        out->valid |= RL_METRIC_CLOCK;
+    }
+    if (has(support->IsSupportedGPUVRAMClockSpeed(&ok)) && ADLX_SUCCEEDED(m->GPUVRAMClockSpeed(&i))) {
+        out->vram_clock_mhz = i;
+        out->valid |= RL_METRIC_VRAM_CLOCK;
+    }
+    if (has(support->IsSupportedGPUTemperature(&ok)) && ADLX_SUCCEEDED(m->GPUTemperature(&d))) {
+        out->temp_c = d;
+        out->valid |= RL_METRIC_TEMP;
+    }
+    if (has(support->IsSupportedGPUHotspotTemperature(&ok)) && ADLX_SUCCEEDED(m->GPUHotspotTemperature(&d))) {
+        out->hotspot_c = d;
+        out->valid |= RL_METRIC_HOTSPOT;
+    }
+    if (has(support->IsSupportedGPUTotalBoardPower(&ok)) && ADLX_SUCCEEDED(m->GPUTotalBoardPower(&d))) {
+        out->board_power_w = d;
+        out->valid |= RL_METRIC_POWER;
+    }
+    if (has(support->IsSupportedGPUFanSpeed(&ok)) && ADLX_SUCCEEDED(m->GPUFanSpeed(&i))) {
+        out->fan_rpm = i;
+        out->valid |= RL_METRIC_FAN;
+    }
+    if (has(support->IsSupportedGPUVRAM(&ok)) && ADLX_SUCCEEDED(m->GPUVRAM(&i))) {
+        out->vram_used_mb = i;
+        out->valid |= RL_METRIC_VRAM;
+    }
+    if (has(support->IsSupportedGPUVoltage(&ok)) && ADLX_SUCCEEDED(m->GPUVoltage(&i))) {
+        out->voltage_mv = i;
+        out->valid |= RL_METRIC_VOLTAGE;
+    }
+
+    IADLXGPUMetricsSupport1Ptr support1(support);
+    IADLXGPUMetrics1Ptr m1(m);
+    if (support1 != nullptr && m1 != nullptr && has(support1->IsSupportedGPUMemoryTemperature(&ok))
+        && ADLX_SUCCEEDED(m1->GPUMemoryTemperature(&d))) {
+        out->mem_temp_c = d;
+        out->valid |= RL_METRIC_MEM_TEMP;
+    }
+    return RL_OK;
+}
+
+RL_API rl_status rl_preset_supported(int32_t gpu, rl_preset preset, int32_t* supported)
+{
+    if (!supported)
+        return RL_E_INVALID_ARG;
+    *supported = 0;
+    IADLXGPUPresetTuningPtr p;
+    rl_status st = presetTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    adlx_bool v = false;
+    ADLX_RESULT res = ADLX_INVALID_ARGS;
+    switch (preset) {
+    case RL_PRESET_POWER_SAVER: res = p->IsSupportedPowerSaver(&v); break;
+    case RL_PRESET_QUIET: res = p->IsSupportedQuiet(&v); break;
+    case RL_PRESET_BALANCED: res = p->IsSupportedBalanced(&v); break;
+    case RL_PRESET_TURBO: res = p->IsSupportedTurbo(&v); break;
+    case RL_PRESET_RAGE: res = p->IsSupportedRage(&v); break;
+    default: return RL_E_INVALID_ARG;
+    }
+    *supported = v ? 1 : 0;
+    return fromAdlx(res);
+}
+
+RL_API rl_status rl_preset_get(int32_t gpu, rl_preset* preset)
+{
+    if (!preset)
+        return RL_E_INVALID_ARG;
+    *preset = RL_PRESET_NONE;
+    IADLXGPUPresetTuningPtr p;
+    rl_status st = presetTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    adlx_bool v = false;
+    if (ADLX_SUCCEEDED(p->IsCurrentPowerSaver(&v)) && v) *preset = RL_PRESET_POWER_SAVER;
+    else if (ADLX_SUCCEEDED(p->IsCurrentQuiet(&v)) && v) *preset = RL_PRESET_QUIET;
+    else if (ADLX_SUCCEEDED(p->IsCurrentBalanced(&v)) && v) *preset = RL_PRESET_BALANCED;
+    else if (ADLX_SUCCEEDED(p->IsCurrentTurbo(&v)) && v) *preset = RL_PRESET_TURBO;
+    else if (ADLX_SUCCEEDED(p->IsCurrentRage(&v)) && v) *preset = RL_PRESET_RAGE;
+    return RL_OK;
+}
+
+RL_API rl_status rl_preset_set(int32_t gpu, rl_preset preset)
+{
+    IADLXGPUPresetTuningPtr p;
+    rl_status st = presetTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    switch (preset) {
+    case RL_PRESET_POWER_SAVER: return fromAdlx(p->SetPowerSaver());
+    case RL_PRESET_QUIET: return fromAdlx(p->SetQuiet());
+    case RL_PRESET_BALANCED: return fromAdlx(p->SetBalanced());
+    case RL_PRESET_TURBO: return fromAdlx(p->SetTurbo());
+    case RL_PRESET_RAGE: return fromAdlx(p->SetRage());
+    default: return RL_E_INVALID_ARG;
+    }
+}
+
+RL_API rl_status rl_power_limit_range(int32_t gpu, rl_range* range)
+{
+    if (!range)
+        return RL_E_INVALID_ARG;
+    IADLXManualPowerTuningPtr p;
+    rl_status st = powerTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    ADLX_IntRange r{};
+    ADLX_RESULT res = p->GetPowerLimitRange(&r);
+    *range = toRange(r);
+    return fromAdlx(res);
+}
+
+RL_API rl_status rl_power_limit_get(int32_t gpu, int32_t* value)
+{
+    if (!value)
+        return RL_E_INVALID_ARG;
+    IADLXManualPowerTuningPtr p;
+    rl_status st = powerTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    adlx_int v = 0;
+    ADLX_RESULT res = p->GetPowerLimit(&v);
+    *value = v;
+    return fromAdlx(res);
+}
+
+RL_API rl_status rl_power_limit_set(int32_t gpu, int32_t value)
+{
+    IADLXManualPowerTuningPtr p;
+    rl_status st = powerTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    return fromAdlx(p->SetPowerLimit(value));
+}
+
+RL_API rl_status rl_gfx_ranges(int32_t gpu, rl_range* min_freq, rl_range* max_freq, rl_range* voltage)
+{
+    if (!min_freq || !max_freq || !voltage)
+        return RL_E_INVALID_ARG;
+    IADLXManualGraphicsTuning2Ptr p;
+    rl_status st = gfxTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    ADLX_IntRange a{}, b{}, c{};
+    ADLX_RESULT res = p->GetGPUMinFrequencyRange(&a);
+    if (ADLX_SUCCEEDED(res))
+        res = p->GetGPUMaxFrequencyRange(&b);
+    if (ADLX_SUCCEEDED(res))
+        res = p->GetGPUVoltageRange(&c);
+    *min_freq = toRange(a);
+    *max_freq = toRange(b);
+    *voltage = toRange(c);
+    return fromAdlx(res);
+}
+
+RL_API rl_status rl_gfx_get(int32_t gpu, int32_t* min_freq, int32_t* max_freq, int32_t* voltage)
+{
+    if (!min_freq || !max_freq || !voltage)
+        return RL_E_INVALID_ARG;
+    IADLXManualGraphicsTuning2Ptr p;
+    rl_status st = gfxTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    adlx_int a = 0, b = 0, c = 0;
+    ADLX_RESULT res = p->GetGPUMinFrequency(&a);
+    if (ADLX_SUCCEEDED(res))
+        res = p->GetGPUMaxFrequency(&b);
+    if (ADLX_SUCCEEDED(res))
+        res = p->GetGPUVoltage(&c);
+    *min_freq = a;
+    *max_freq = b;
+    *voltage = c;
+    return fromAdlx(res);
+}
+
+RL_API rl_status rl_gfx_set(int32_t gpu, int32_t min_freq, int32_t max_freq, int32_t voltage)
+{
+    if (min_freq > max_freq)
+        return RL_E_INVALID_ARG;
+    IADLXManualGraphicsTuning2Ptr p;
+    rl_status st = gfxTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    ADLX_RESULT res = p->SetGPUMinFrequency(min_freq);
+    if (ADLX_SUCCEEDED(res))
+        res = p->SetGPUMaxFrequency(max_freq);
+    if (ADLX_SUCCEEDED(res))
+        res = p->SetGPUVoltage(voltage);
+    return fromAdlx(res);
+}
+
+RL_API rl_status rl_fan_ranges(int32_t gpu, rl_range* speed_pct, rl_range* temp_c)
+{
+    if (!speed_pct || !temp_c)
+        return RL_E_INVALID_ARG;
+    IADLXManualFanTuningPtr p;
+    rl_status st = fanTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    ADLX_IntRange s{}, t{};
+    ADLX_RESULT res = p->GetFanTuningRanges(&s, &t);
+    *speed_pct = toRange(s);
+    *temp_c = toRange(t);
+    return fromAdlx(res);
+}
+
+RL_API rl_status rl_fan_curve_get(int32_t gpu, rl_fan_point* points, int32_t capacity, int32_t* count)
+{
+    if (!count || (capacity > 0 && !points))
+        return RL_E_INVALID_ARG;
+    *count = 0;
+    IADLXManualFanTuningPtr p;
+    rl_status st = fanTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    IADLXManualFanTuningStateListPtr list;
+    ADLX_RESULT res = p->GetFanTuningStates(&list);
+    if (ADLX_FAILED(res) || list == nullptr)
+        return fromAdlx(res);
+
+    const int32_t n = static_cast<int32_t>(list->Size());
+    *count = n;
+    if (n > capacity)
+        return RL_E_BUFFER_TOO_SMALL;
+    for (adlx_uint i = list->Begin(); i != list->End(); ++i) {
+        IADLXManualFanTuningStatePtr s;
+        if (ADLX_FAILED(list->At(i, &s)) || s == nullptr)
+            continue;
+        adlx_int speed = 0, temp = 0;
+        s->GetFanSpeed(&speed);
+        s->GetTemperature(&temp);
+        points[i - list->Begin()] = rl_fan_point{temp, speed};
+    }
+    return RL_OK;
+}
+
+RL_API rl_status rl_fan_curve_set(int32_t gpu, const rl_fan_point* points, int32_t count)
+{
+    if (!points || count <= 0)
+        return RL_E_INVALID_ARG;
+    IADLXManualFanTuningPtr p;
+    rl_status st = fanTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+
+    // The driver expects exactly as many points as it hands out.
+    IADLXManualFanTuningStateListPtr list;
+    ADLX_RESULT res = p->GetEmptyFanTuningStates(&list);
+    if (ADLX_FAILED(res) || list == nullptr)
+        return fromAdlx(res);
+    if (static_cast<int32_t>(list->Size()) != count)
+        return RL_E_INVALID_ARG;
+
+    for (adlx_uint i = list->Begin(); i != list->End(); ++i) {
+        IADLXManualFanTuningStatePtr s;
+        if (ADLX_FAILED(list->At(i, &s)) || s == nullptr)
+            return RL_E_INVALID_ARG;
+        const rl_fan_point& pt = points[i - list->Begin()];
+        s->SetTemperature(pt.temp_c);
+        s->SetFanSpeed(pt.speed_pct);
+    }
+
+    adlx_int errorIndex = -1;
+    res = p->IsValidFanTuningStates(list, &errorIndex);
+    if (ADLX_FAILED(res))
+        return fromAdlx(res);
+    return fromAdlx(p->SetFanTuningStates(list));
+}
+
+RL_API rl_status rl_fan_zero_rpm_supported(int32_t gpu, int32_t* supported)
+{
+    if (!supported)
+        return RL_E_INVALID_ARG;
+    *supported = 0;
+    IADLXManualFanTuningPtr p;
+    rl_status st = fanTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    adlx_bool v = false;
+    ADLX_RESULT res = p->IsSupportedZeroRPM(&v);
+    *supported = v ? 1 : 0;
+    return fromAdlx(res);
+}
+
+RL_API rl_status rl_fan_zero_rpm_get(int32_t gpu, int32_t* enabled)
+{
+    if (!enabled)
+        return RL_E_INVALID_ARG;
+    IADLXManualFanTuningPtr p;
+    rl_status st = fanTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    adlx_bool v = false;
+    ADLX_RESULT res = p->GetZeroRPMState(&v);
+    *enabled = v ? 1 : 0;
+    return fromAdlx(res);
+}
+
+RL_API rl_status rl_fan_zero_rpm_set(int32_t gpu, int32_t enabled)
+{
+    IADLXManualFanTuningPtr p;
+    rl_status st = fanTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    return fromAdlx(p->SetZeroRPMState(enabled != 0));
+}
+
+RL_API rl_status rl_tuning_is_factory(int32_t gpu, int32_t* factory)
+{
+    if (!factory)
+        return RL_E_INVALID_ARG;
+    IADLXGPUPtr g;
+    rl_status st = gpuAt(gpu, g);
+    if (st != RL_OK)
+        return st;
+    if (g_state->tuning == nullptr)
+        return RL_E_NOT_SUPPORTED;
+    adlx_bool v = false;
+    ADLX_RESULT res = g_state->tuning->IsAtFactory(g, &v);
+    *factory = v ? 1 : 0;
+    return fromAdlx(res);
+}
+
+RL_API rl_status rl_tuning_reset(int32_t gpu)
+{
+    IADLXGPUPtr g;
+    rl_status st = gpuAt(gpu, g);
+    if (st != RL_OK)
+        return st;
+    if (g_state->tuning == nullptr)
+        return RL_E_NOT_SUPPORTED;
+    return fromAdlx(g_state->tuning->ResetToFactory(g));
+}
+
+RL_API rl_status rl_profile_apply(const wchar_t* path)
+{
+    if (!path)
+        return RL_E_INVALID_ARG;
+    if (!g_state)
+        return RL_E_NOT_INITIALIZED;
+    redline::Profile profile;
+    rl_status st = redline::loadProfile(path, profile);
+    if (st != RL_OK)
+        return st;
+    return redline::applyProfile(profile);
+}
+
+RL_API rl_status rl_profile_needs_reapply(const wchar_t* path, int32_t* needed)
+{
+    if (!path || !needed)
+        return RL_E_INVALID_ARG;
+    *needed = 0;
+    if (!g_state)
+        return RL_E_NOT_INITIALIZED;
+    redline::Profile profile;
+    rl_status st = redline::loadProfile(path, profile);
+    if (st != RL_OK)
+        return st;
+    if (!profile.hasCustomTuning())
+        return RL_OK;
+    int32_t factory = 0;
+    st = rl_tuning_is_factory(profile.gpu, &factory);
+    if (st != RL_OK)
+        return st;
+    *needed = factory;
+    return RL_OK;
+}
+
+RL_API rl_status rl_profile_apply_on_startup(const wchar_t* path, int32_t* enabled)
+{
+    if (!path || !enabled)
+        return RL_E_INVALID_ARG;
+    *enabled = 0;
+    redline::Profile profile;
+    rl_status st = redline::loadProfile(path, profile);
+    if (st != RL_OK)
+        return st;
+    *enabled = profile.applyOnStartup ? 1 : 0;
+    return RL_OK;
+}
+
+RL_API rl_status rl_report(char* buf, int32_t len, int32_t* needed)
+{
+    if (!g_state)
+        return RL_E_NOT_INITIALIZED;
+    const std::string text = redline::formatReport(redline::buildSystemReport(*g_state->session));
+    if (needed)
+        *needed = static_cast<int32_t>(text.size() + 1);
+    if (!buf)
+        return len == 0 ? RL_OK : RL_E_INVALID_ARG;
+    return copyString(text.c_str(), buf, len);
+}
+
+} // extern "C"
