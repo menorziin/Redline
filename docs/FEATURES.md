@@ -45,7 +45,7 @@ Rules for the app:
 |---|---|---|---|
 | FSR ML Upscaling upgrade (driver override) | ADLX `IADLX3DFidelityFXSuperResolution` + ADL app profile whitelist | P0 | Upgrade from FSR 3.1: DX12 games with a signed FSR 3.1+ DLL. Vulkan: native FSR 4 since SDK 2.4 / driver 26.10.1, and games already on FSR 4.1.2+ get automatic upgrades to newer ML versions |
 | FSR ML Frame Generation upgrade | ADLX `IADLX3DFidelityFXFrameGenUpgrade` (enable + ratio) + ADL app profile | P0 | ADLX 2.0 exposes only the 2x ratio. MFG ratios exist in newer drivers as hidden profile properties. Vulkan: games on FSR FG 4.0.2+ (or Swapchain 4.0.0+) get driver upgrades on RX 9000 |
-| FSR DLL updater (per game folder) | Redline: scanner + downloader + backup | P0 | Downloads signed DLLs from official FSR SDK releases. Works without the driver whitelist. Handles both `*_dx12.dll` and `*_vk.dll` |
+| FSR DLL updater (per game folder) | Redline: scanner + downloader + backup | P0 | Downloads signed DLLs from official FSR SDK releases. Works without the driver whitelist. Handles both the DX12 and the Vulkan DLLs |
 | FSR override library path per game | ADL app profile (`FsrOvrDLLPath`, undocumented) | P2 | Could let the driver load a newer FSR library without touching game files. Needs testing |
 | Ray Regeneration / Radiance Caching overrides | ADL app profile (undocumented) | P2 | Hidden in current drivers. Expose once AMD ships them |
 | Radeon Anti-Lag (incl. level) | ADLX `IADLX3DAntiLag` / `IADLX3DAntiLag1` | P0 | Anti-Lag 2 is per game and must be integrated by the game. Driver toggle only |
