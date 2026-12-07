@@ -16,6 +16,29 @@ Redline uses three layers:
 
 Per-game settings are the key reason for using ADL. In ADLX, the 3D settings are global. Adrenalin's per-game profiles live in the driver's application profile database, which is reached through the `ADL2_ApplicationProfiles_*` API. The driver-level FSR override flags are stored there too, per executable. Community tools have found property names such as `FsrOverride`, `FsrOvr_WListed`, `FsrOvrDLLPath`, `MlfiOverride`, `MfgOverride`/`MfgRatio` and `NrcOverride`. AMD does not document these properties, so Redline must treat them as unstable and check them against each new driver.
 
+## Hardware support
+
+Redline targets RDNA 1 (RX 5000) through RDNA 4 (RX 9000) on the current driver branch. Pre-RDNA GPUs (Vega, Polaris) are on a separate legacy driver branch with limited ADLX support and are not supported.
+
+What each generation gets (driver 26.10.1 or newer):
+
+| Feature | RX 9000 (RDNA 4) | RX 7000 (RDNA 3) | RX 6000 (RDNA 2) | RX 5000 (RDNA 1) |
+|---|---|---|---|---|
+| ML upscaling (FSR 4.x) | Yes (FP8 model) | Yes (INT8 model, since 26.6.2) | Yes (INT8 model, since 26.10.1) | No |
+| ML Frame Generation | Yes (Windows 11) | No | No | No |
+| Analytical Frame Generation (FSR 3.1) | Yes | Yes | Yes | Yes |
+| Ray Regeneration / Radiance Caching | Yes | No | No | No |
+| AFMF | Yes | Yes | Yes | No |
+| Tuning, fans, metrics, display | Yes | Yes | Yes | Yes (fewer options) |
+
+Rules for the app:
+
+- **Ask the driver, do not hardcode.** Every ADLX feature exposes `IsSupported`. A feature the driver reports as unsupported is shown disabled with a reason (for example "ML Frame Generation requires an RX 9000 GPU"), never hidden silently. When AMD enables something on an older generation, Redline picks it up without an update.
+- **Hardcode only where the driver cannot answer:**
+  - Hidden driver profile properties (MFG ratio, Ray Regeneration and Radiance Caching overrides) have no `IsSupported`, so they are offered on RDNA 4 only.
+  - The FSR DLL manager warns that on GPUs without ML support a newer FSR DLL only brings the analytical FSR 3.1.x path, since the FSR API falls back to it automatically.
+- Generation is detected from ADLX (`IADLXGPU::ASICFamilyType` and `IADLXGPU3::MicroArchitecture`), with the PCI device ID as fallback.
+
 ## Gaming → Graphics
 
 | Feature | Source | Priority | Notes |
