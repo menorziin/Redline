@@ -4,3 +4,6 @@ out/
 *.user
 CMakeUserPresets.json
 redline-probe.txt
+bin/
+obj/
+*.tmp

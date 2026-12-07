@@ -15,15 +15,32 @@ Redline is meant to run with **only the AMD display driver installed** (the "Dri
 See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrenalin and the API behind each feature.
 
 - [x] **Probe**: read-only check of which ADLX features work on the machine
-- [ ] Monitoring (clocks, temperatures, power, fans)
-- [ ] Fan curve
-- [ ] OC/UV, power limit, with re-apply on boot and crash protection
+- [x] Monitoring (clocks, temperatures, power, fans)
+- [x] Fan curve and Zero RPM
+- [x] Presets, clocks/voltage, power limit, with re-apply on boot/driver reset and crash protection
+- [ ] Auto OC/UV, VRAM tuning, stress test
 - [ ] Display options (FreeSync, VSR, GPU/integer scaling, color)
 - [ ] Graphics features (Anti-Lag, Chill, Boost, RIS, FRTC, RSR, AFMF)
 - [ ] FSR: driver ML upscaling / ML Frame Generation upgrade toggles
 - [ ] FSR: scan installed games and update FSR DLLs (with backup)
 - [ ] Per-game profiles
 - [ ] Overlay
+
+## Components
+
+| Component | What it is |
+|---|---|
+| `Redline.exe` | The app (WinUI 3, .NET 10). Monitoring, tuning and settings |
+| `redline-service.exe` | Tray process that applies your profile at logon and reapplies it after driver resets |
+| `redline_core.dll` | Native core with a C API over ADLX, shared by the app and the service |
+| `redline-probe.exe` | Read-only capability report |
+
+## Download
+
+Each run of the **Build** workflow (Actions tab) publishes two artifacts:
+
+- `Redline-<version>-setup`: installer (per-user by default, can install for all users)
+- `Redline-<version>-portable`: zip, run `Redline.exe` from any folder
 
 ## Probe
 
@@ -33,12 +50,15 @@ Download it from the latest run of the **Build** workflow (Actions tab) and run 
 
 ## Building
 
-Requirements: Windows, Visual Studio 2022 or newer with the C++ workload, CMake 3.24+.
+Requirements: Windows, Visual Studio 2022 or newer with the C++ workload, CMake 3.24+, .NET 10 SDK, and Inno Setup 6 for the installer.
 
 ```
 cmake -S . -B build -A x64
 cmake --build build --config Release
+dotnet publish src/app/Redline.App.csproj -c Release -r win-x64 --self-contained -p:Platform=x64 -o out/app
 ```
+
+Copy `redline_core.dll`, `redline-service.exe` and `redline-probe.exe` from `build/bin/Release` next to `Redline.exe`. CI does the same and then builds the zip and `installer/redline.iss`.
 
 The ADLX SDK is downloaded at configure time (pinned in `cmake/FetchADLX.cmake`) and is not redistributed in this repository; it is covered by AMD's own license agreement.
 

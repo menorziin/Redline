@@ -1,0 +1,83 @@
+; Inno Setup script for Redline. Built by CI with:
+;   ISCC.exe /DAppVersion=x.y.z /DSourceDir=<package dir> /DOutputDir=<dir> installer\redline.iss
+
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+#ifndef SourceDir
+  #define SourceDir "..\out\package"
+#endif
+#ifndef OutputDir
+  #define OutputDir "..\out"
+#endif
+
+[Setup]
+AppId={{6F2B8C4E-3D1A-4E7B-9C55-2A8F1E0D7B31}
+AppName=Redline
+AppVersion={#AppVersion}
+AppVerName=Redline {#AppVersion}
+AppPublisher=menorziin
+AppPublisherURL=https://github.com/menorziin/Redline
+AppSupportURL=https://github.com/menorziin/Redline/issues
+DefaultDirName={autopf}\Redline
+DefaultGroupName=Redline
+DisableProgramGroupPage=yes
+; Per-user install by default, with the option to install for all users.
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.19041
+OutputDir={#OutputDir}
+OutputBaseFilename=Redline-{#AppVersion}-setup
+SetupIconFile=..\assets\redline.ico
+UninstallDisplayIcon={app}\Redline.exe
+WizardStyle=modern
+Compression=lzma2/max
+SolidCompression=yes
+LicenseFile=..\LICENSE
+CloseApplications=yes
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+
+[CustomMessages]
+english.AutostartTask=Start the Redline service with Windows (keeps your tuning profile applied)
+brazilianportuguese.AutostartTask=Iniciar o serviço do Redline com o Windows (mantém seu perfil de tuning aplicado)
+
+[Tasks]
+Name: "autostart"; Description: "{cm:AutostartTask}"
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{group}\Redline"; Filename: "{app}\Redline.exe"
+Name: "{group}\{cm:UninstallProgram,Redline}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\Redline"; Filename: "{app}\Redline.exe"; Tasks: desktopicon
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Redline"; \
+    ValueData: """{app}\redline-service.exe"" --startup"; Tasks: autostart; Flags: uninsdeletevalue
+
+[Run]
+Filename: "{app}\redline-service.exe"; Parameters: "--startup"; Flags: nowait skipifsilent; Tasks: autostart
+Filename: "{app}\Redline.exe"; Description: "{cm:LaunchProgram,Redline}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{sys}\taskkill.exe"; Parameters: "/IM redline-service.exe /F"; Flags: runhidden; RunOnceId: "StopService"
+Filename: "{sys}\taskkill.exe"; Parameters: "/IM Redline.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
+
+[Code]
+// The service is not registered with Restart Manager, so stop it before
+// copying files over a running install.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM redline-service.exe /F', '', SW_HIDE,
+       ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;

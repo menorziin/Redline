@@ -9,17 +9,66 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      PACKAGE_DIR: ${{ github.workspace }}\out\package
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configure
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$proj = Get-Content src/app/Redline.App.csproj
+          $base = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $short = "${{ github.sha }}".Substring(0, 7)
+          "full=$base-$short" >> $env:GITHUB_OUTPUT
+
+      - name: Configure native
         run: cmake -S . -B build -A x64
 
-      - name: Build
+      - name: Build native
         run: cmake --build build --config Release --parallel
 
-      - name: Upload
-        uses: actions/upload-artifact@v4
+      - name: Publish app
+        run: >
+          dotnet publish src/app/Redline.App.csproj -c Release -r win-x64 --self-contained
+          -p:Platform=x64 -p:InformationalVersion=${{ steps.version.outputs.full }}
+          -o out/app
+
+      - name: Assemble package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force $env:PACKAGE_DIR | Out-Null
+          Copy-Item out/app/* $env:PACKAGE_DIR -Recurse -Force
+          foreach ($f in 'redline_core.dll', 'redline-service.exe', 'redline-probe.exe') {
+            Copy-Item "build/bin/Release/$f" $env:PACKAGE_DIR -Force
+          }
+          Copy-Item LICENSE $env:PACKAGE_DIR
+
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path "$env:PACKAGE_DIR\*" -DestinationPath "out/Redline-${{ steps.version.outputs.full }}-portable.zip"
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y | Out-Null
+          }
+          & $iscc /Qp "/DAppVersion=${{ steps.version.outputs.full }}" "/DSourceDir=$env:PACKAGE_DIR" "/DOutputDir=${{ github.workspace }}\out" installer\redline.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: redline-probe-${{ github.sha }}
-          path: build/bin/Release/redline-probe.exe
+          name: Redline-${{ steps.version.outputs.full }}-portable
+          path: out/Redline-*-portable.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Redline-${{ steps.version.outputs.full }}-setup
+          path: out/Redline-*-setup.exe
