@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Redline.Pages.DashboardPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer>
+        <StackPanel Padding="32,24" Spacing="16" MaxWidth="1100" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Dashboard" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock x:Name="GpuLine" Style="{StaticResource BodyTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False"
+                     Title="Could not talk to the AMD driver" />
+
+            <!-- Headline gauges -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="GPU usage" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="UsageText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                        <ProgressBar x:Name="UsageBar" Maximum="100" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Temperature" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="TempText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                        <ProgressBar x:Name="TempBar" Maximum="110" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Board power" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="PowerText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                        <ProgressBar x:Name="PowerBar" Maximum="350" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Details -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <Grid ColumnSpacing="24" RowSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel>
+                        <TextBlock Text="GPU clock" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="ClockText" Text="—" Style="{StaticResource MetricValueStyle}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="Memory clock" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="VramClockText" Text="—" Style="{StaticResource MetricValueStyle}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Hotspot" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="HotspotText" Text="—" Style="{StaticResource MetricValueStyle}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3">
+                        <TextBlock Text="Memory temperature" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="MemTempText" Text="—" Style="{StaticResource MetricValueStyle}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1">
+                        <TextBlock Text="Fan" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="FanText" Text="—" Style="{StaticResource MetricValueStyle}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="1">
+                        <TextBlock Text="VRAM used" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="VramText" Text="—" Style="{StaticResource MetricValueStyle}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="2">
+                        <TextBlock Text="Voltage" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="VoltageText" Text="—" Style="{StaticResource MetricValueStyle}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="3">
+                        <TextBlock Text="Tuning" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="TuningText" Text="—" Style="{StaticResource MetricValueStyle}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

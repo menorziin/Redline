@@ -1,0 +1,208 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using Redline.Native;
+using static Redline.Native.RedlineNative;
+
+namespace Redline.Services;
+
+public sealed class RedlineException(int status, string action)
+    : Exception($"{action} failed: {Gpu.StatusName(status)}")
+{
+    public int Status { get; } = status;
+}
+
+public readonly record struct IntRange(int Min, int Max, int Step)
+{
+    internal static IntRange From(Range r) => new(r.Min, r.Max, Math.Max(r.Step, 1));
+    public bool IsValid => Max > Min;
+}
+
+public readonly record struct GfxState(int MinMhz, int MaxMhz, int VoltageMv);
+
+public readonly record struct FanCurvePoint(int TempC, int SpeedPct);
+
+// Thin, thread-safe wrapper over redline_core.dll for the selected GPU.
+// The native API is not reentrant, so every call goes through one lock.
+public static class Gpu
+{
+    private static readonly object Lock = new();
+
+    public static bool IsReady { get; private set; }
+    public static int InitStatus { get; private set; } = RL_E_NOT_INITIALIZED;
+    public static int Index { get; private set; }
+    public static string Name { get; private set; } = "";
+    public static string DriverVersion { get; private set; } = "";
+    public static int VramTotalMb { get; private set; }
+
+    public static bool Initialize()
+    {
+        lock (Lock)
+        {
+            try
+            {
+                if (rl_api_version() != ApiVersion)
+                {
+                    InitStatus = RL_E_NOT_SUPPORTED;
+                    return false;
+                }
+                InitStatus = rl_init();
+            }
+            catch (DllNotFoundException)
+            {
+                InitStatus = RL_E_NOT_INITIALIZED;
+                return false;
+            }
+            if (InitStatus != RL_OK)
+                return false;
+
+            rl_gpu_count(out int count);
+            if (count <= 0)
+            {
+                InitStatus = RL_E_BAD_GPU;
+                return false;
+            }
+            Index = 0;
+            Name = ReadString((b, l) => rl_gpu_name(Index, b, l));
+            DriverVersion = ReadString((b, l) => rl_gpu_driver_version(Index, b, l));
+            if (rl_gpu_vram_total(Index, out int vram) == RL_OK)
+                VramTotalMb = vram;
+            IsReady = true;
+            return true;
+        }
+    }
+
+    public static void Shutdown()
+    {
+        lock (Lock)
+        {
+            if (IsReady)
+                rl_shutdown();
+            IsReady = false;
+        }
+    }
+
+    public static string StatusName(int status)
+    {
+        try
+        {
+            return Marshal.PtrToStringUTF8(rl_status_name(status)) ?? status.ToString();
+        }
+        catch (DllNotFoundException)
+        {
+            return status.ToString();
+        }
+    }
+
+    public static Metrics? ReadMetrics()
+    {
+        lock (Lock)
+            return IsReady && rl_metrics_get(Index, out var m) == RL_OK ? m : null;
+    }
+
+    public static bool IsPresetSupported(Preset preset)
+    {
+        lock (Lock)
+            return IsReady && rl_preset_supported(Index, preset, out int s) == RL_OK && s != 0;
+    }
+
+    public static Preset CurrentPreset()
+    {
+        lock (Lock)
+            return IsReady && rl_preset_get(Index, out var p) == RL_OK ? p : Preset.None;
+    }
+
+    public static IntRange? PowerLimitRange()
+    {
+        lock (Lock)
+            return IsReady && rl_power_limit_range(Index, out var r) == RL_OK ? IntRange.From(r) : null;
+    }
+
+    public static int? PowerLimit()
+    {
+        lock (Lock)
+            return IsReady && rl_power_limit_get(Index, out int v) == RL_OK ? v : null;
+    }
+
+    public static (IntRange Min, IntRange Max, IntRange Voltage)? GfxRanges()
+    {
+        lock (Lock)
+        {
+            if (!IsReady || rl_gfx_ranges(Index, out var a, out var b, out var c) != RL_OK)
+                return null;
+            return (IntRange.From(a), IntRange.From(b), IntRange.From(c));
+        }
+    }
+
+    public static GfxState? Gfx()
+    {
+        lock (Lock)
+            return IsReady && rl_gfx_get(Index, out int a, out int b, out int c) == RL_OK ? new GfxState(a, b, c) : null;
+    }
+
+    public static (IntRange Speed, IntRange Temp)? FanRanges()
+    {
+        lock (Lock)
+            return IsReady && rl_fan_ranges(Index, out var s, out var t) == RL_OK
+                ? (IntRange.From(s), IntRange.From(t))
+                : null;
+    }
+
+    public static IReadOnlyList<FanCurvePoint>? FanCurve()
+    {
+        lock (Lock)
+        {
+            if (!IsReady)
+                return null;
+            var buf = new FanPoint[16];
+            if (rl_fan_curve_get(Index, buf, buf.Length, out int count) != RL_OK)
+                return null;
+            return buf.Take(count).Select(p => new FanCurvePoint(p.TempC, p.SpeedPct)).ToList();
+        }
+    }
+
+    public static bool? ZeroRpm()
+    {
+        lock (Lock)
+        {
+            if (!IsReady || rl_fan_zero_rpm_supported(Index, out int s) != RL_OK || s == 0)
+                return null;
+            return rl_fan_zero_rpm_get(Index, out int e) == RL_OK ? e != 0 : null;
+        }
+    }
+
+    public static void ApplyProfile(string path) => Check(() => rl_profile_apply(path), "Applying the profile");
+
+    public static void ResetTuning() => Check(() => rl_tuning_reset(Index), "Resetting tuning");
+
+    public static string Report()
+    {
+        lock (Lock)
+        {
+            if (!IsReady || rl_report(null, 0, out int needed) != RL_OK || needed <= 0)
+                return "";
+            var buf = new byte[needed];
+            return rl_report(buf, buf.Length, out _) == RL_OK ? Utf8(buf) : "";
+        }
+    }
+
+    private static void Check(Func<int> call, string action)
+    {
+        int st;
+        lock (Lock)
+            st = IsReady ? call() : RL_E_NOT_INITIALIZED;
+        if (st != RL_OK)
+            throw new RedlineException(st, action);
+    }
+
+    private static string ReadString(Func<byte[], int, int> call)
+    {
+        var buf = new byte[256];
+        return call(buf, buf.Length) == RL_OK ? Utf8(buf) : "";
+    }
+
+    private static string Utf8(byte[] buf)
+    {
+        int len = Array.IndexOf(buf, (byte)0);
+        return Encoding.UTF8.GetString(buf, 0, len < 0 ? buf.Length : len);
+    }
+}

@@ -1,0 +1,112 @@
+using System.Runtime.InteropServices;
+
+namespace Redline.Native;
+
+// Mirrors src/core/include/redline/redline.h. Keep both in sync.
+internal static class RedlineNative
+{
+    private const string Dll = "redline_core.dll";
+
+    public const int ApiVersion = 1;
+
+    public const int RL_OK = 0;
+    public const int RL_E_NOT_INITIALIZED = -1;
+    public const int RL_E_BAD_GPU = -2;
+    public const int RL_E_NOT_SUPPORTED = -3;
+    public const int RL_E_INVALID_ARG = -4;
+    public const int RL_E_BUFFER_TOO_SMALL = -5;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Range
+    {
+        public int Min;
+        public int Max;
+        public int Step;
+    }
+
+    [Flags]
+    public enum MetricFlags : uint
+    {
+        Usage = 1 << 0,
+        Clock = 1 << 1,
+        VramClock = 1 << 2,
+        Temp = 1 << 3,
+        Hotspot = 1 << 4,
+        MemTemp = 1 << 5,
+        Power = 1 << 6,
+        Fan = 1 << 7,
+        Vram = 1 << 8,
+        Voltage = 1 << 9,
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Metrics
+    {
+        public MetricFlags Valid;
+        public double UsagePct;
+        public int ClockMhz;
+        public int VramClockMhz;
+        public double TempC;
+        public double HotspotC;
+        public double MemTempC;
+        public double BoardPowerW;
+        public int FanRpm;
+        public int VramUsedMb;
+        public int VoltageMv;
+    }
+
+    public enum Preset
+    {
+        None = -1,
+        PowerSaver = 0,
+        Quiet = 1,
+        Balanced = 2,
+        Turbo = 3,
+        Rage = 4,
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FanPoint
+    {
+        public int TempC;
+        public int SpeedPct;
+    }
+
+    [DllImport(Dll)] public static extern int rl_api_version();
+    [DllImport(Dll)] public static extern int rl_init();
+    [DllImport(Dll)] public static extern void rl_shutdown();
+    [DllImport(Dll)] public static extern IntPtr rl_status_name(int status);
+
+    [DllImport(Dll)] public static extern int rl_gpu_count(out int count);
+    [DllImport(Dll)] public static extern int rl_gpu_name(int gpu, byte[] buf, int len);
+    [DllImport(Dll)] public static extern int rl_gpu_driver_version(int gpu, byte[] buf, int len);
+    [DllImport(Dll)] public static extern int rl_gpu_vram_total(int gpu, out int mb);
+
+    [DllImport(Dll)] public static extern int rl_metrics_get(int gpu, out Metrics metrics);
+
+    [DllImport(Dll)] public static extern int rl_preset_supported(int gpu, Preset preset, out int supported);
+    [DllImport(Dll)] public static extern int rl_preset_get(int gpu, out Preset preset);
+    [DllImport(Dll)] public static extern int rl_preset_set(int gpu, Preset preset);
+
+    [DllImport(Dll)] public static extern int rl_power_limit_range(int gpu, out Range range);
+    [DllImport(Dll)] public static extern int rl_power_limit_get(int gpu, out int value);
+    [DllImport(Dll)] public static extern int rl_power_limit_set(int gpu, int value);
+
+    [DllImport(Dll)] public static extern int rl_gfx_ranges(int gpu, out Range minFreq, out Range maxFreq, out Range voltage);
+    [DllImport(Dll)] public static extern int rl_gfx_get(int gpu, out int minFreq, out int maxFreq, out int voltage);
+    [DllImport(Dll)] public static extern int rl_gfx_set(int gpu, int minFreq, int maxFreq, int voltage);
+
+    [DllImport(Dll)] public static extern int rl_fan_ranges(int gpu, out Range speedPct, out Range tempC);
+    [DllImport(Dll)] public static extern int rl_fan_curve_get(int gpu, [Out] FanPoint[] points, int capacity, out int count);
+    [DllImport(Dll)] public static extern int rl_fan_curve_set(int gpu, FanPoint[] points, int count);
+    [DllImport(Dll)] public static extern int rl_fan_zero_rpm_supported(int gpu, out int supported);
+    [DllImport(Dll)] public static extern int rl_fan_zero_rpm_get(int gpu, out int enabled);
+    [DllImport(Dll)] public static extern int rl_fan_zero_rpm_set(int gpu, int enabled);
+
+    [DllImport(Dll)] public static extern int rl_tuning_is_factory(int gpu, out int factory);
+    [DllImport(Dll)] public static extern int rl_tuning_reset(int gpu);
+
+    [DllImport(Dll, CharSet = CharSet.Unicode)] public static extern int rl_profile_apply(string path);
+
+    [DllImport(Dll)] public static extern int rl_report(byte[]? buf, int len, out int needed);
+}

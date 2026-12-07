@@ -1,0 +1,74 @@
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
+using Redline.Services;
+using static Redline.Native.RedlineNative;
+
+namespace Redline.Pages;
+
+public sealed partial class DashboardPage : Page
+{
+    private readonly DispatcherQueueTimer _timer;
+
+    public DashboardPage()
+    {
+        InitializeComponent();
+        _timer = DispatcherQueue.CreateTimer();
+        _timer.Interval = TimeSpan.FromSeconds(1);
+        _timer.Tick += async (_, _) => await RefreshAsync();
+    }
+
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    {
+        if (!Gpu.IsReady)
+        {
+            GpuLine.Text = "No supported AMD GPU found";
+            ErrorBar.Message = $"Make sure the AMD display driver is installed. ({Gpu.StatusName(Gpu.InitStatus)})";
+            ErrorBar.IsOpen = true;
+            return;
+        }
+        string vram = Gpu.VramTotalMb > 0 ? $" · {Gpu.VramTotalMb / 1024.0:0.#} GB" : "";
+        GpuLine.Text = $"{Gpu.Name}{vram} · Driver {Gpu.DriverVersion}";
+        await RefreshAsync();
+        _timer.Start();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e) => _timer.Stop();
+
+    private async Task RefreshAsync()
+    {
+        var m = await Task.Run(() => Gpu.ReadMetrics());
+        if (m is not { } v)
+            return;
+
+        Show(v, MetricFlags.Usage, UsageText, $"{v.UsagePct:0}%");
+        UsageBar.Value = v.UsagePct;
+        Show(v, MetricFlags.Temp, TempText, $"{v.TempC:0} °C");
+        TempBar.Value = v.TempC;
+        Show(v, MetricFlags.Power, PowerText, $"{v.BoardPowerW:0} W");
+        PowerBar.Value = v.BoardPowerW;
+
+        Show(v, MetricFlags.Clock, ClockText, $"{v.ClockMhz} MHz");
+        Show(v, MetricFlags.VramClock, VramClockText, $"{v.VramClockMhz} MHz");
+        Show(v, MetricFlags.Hotspot, HotspotText, $"{v.HotspotC:0} °C");
+        Show(v, MetricFlags.MemTemp, MemTempText, $"{v.MemTempC:0} °C");
+        Show(v, MetricFlags.Fan, FanText, v.FanRpm == 0 ? "Stopped" : $"{v.FanRpm} RPM");
+        string total = Gpu.VramTotalMb > 0 ? $" / {Gpu.VramTotalMb} MB" : " MB";
+        Show(v, MetricFlags.Vram, VramText, $"{v.VramUsedMb}{total}");
+        Show(v, MetricFlags.Voltage, VoltageText, $"{v.VoltageMv} mV");
+
+        TuningText.Text = Gpu.CurrentPreset() switch
+        {
+            Preset.PowerSaver => "Power Saver",
+            Preset.Quiet => "Quiet",
+            Preset.Balanced => "Default",
+            Preset.Turbo => "Turbo",
+            Preset.Rage => "Rage",
+            _ => "Custom",
+        };
+    }
+
+    private static void Show(Metrics m, MetricFlags flag, TextBlock target, string text) =>
+        target.Text = m.Valid.HasFlag(flag) ? text : "n/a";
+}

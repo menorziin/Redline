@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Redline.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer>
+        <StackPanel Padding="32,24" Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
+            <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Background service" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="A small tray process that applies your profile when Windows starts and reapplies it if the driver resets your tuning." />
+                    <ToggleSwitch x:Name="AutostartSwitch" Header="Start with Windows" Toggled="AutostartSwitch_Toggled" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock x:Name="ServiceStatus" VerticalAlignment="Center" />
+                        <Button x:Name="StartServiceButton" Content="Start now" Click="StartService_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Diagnostics" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="A report of which driver features are available on this machine. Attach it when reporting a problem." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Copy capability report" Click="CopyReport_Click" />
+                        <Button Content="Open data folder" Click="OpenDataFolder_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="ReportStatus" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="About" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="VersionText" />
+                    <HyperlinkButton Content="github.com/menorziin/Redline" NavigateUri="https://github.com/menorziin/Redline" Padding="0" />
+                    <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="Redline is open source under the MIT License. It is an independent project, not affiliated with or endorsed by AMD. AMD, Radeon, Adrenalin and FSR are trademarks of Advanced Micro Devices, Inc." />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

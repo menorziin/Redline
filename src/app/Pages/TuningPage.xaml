@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Redline.Pages.TuningPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ScrollViewer>
+            <StackPanel Padding="32,24" Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Tuning" Style="{StaticResource TitleTextBlockStyle}" />
+                    <TextBlock Text="Clocks, voltage, power and fans. Changes are saved to your profile and kept applied by the Redline service."
+                               Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+
+                <InfoBar x:Name="WarningBar" Severity="Warning" IsOpen="True" IsClosable="True"
+                         Title="Use at your own risk"
+                         Message="Overclocking and undervolting can make your system unstable. If Windows does not finish starting after applying a profile, Redline leaves your GPU at stock settings on the next start." />
+                <InfoBar x:Name="StatusBar" IsClosable="True" />
+
+                <!-- Mode -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Mode" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <RadioButtons x:Name="ModeRadio" MaxColumns="2" SelectionChanged="ModeRadio_SelectionChanged">
+                            <x:String>Preset</x:String>
+                            <x:String>Custom</x:String>
+                        </RadioButtons>
+                        <ComboBox x:Name="PresetBox" Header="Preset" MinWidth="240" />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel x:Name="CustomPanel" Spacing="16">
+                    <!-- GPU -->
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="GPU" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="GfxUnsupported" Text="Clock and voltage tuning is not supported on this GPU."
+                                       Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel x:Name="GfxPanel" Spacing="8">
+                                <Slider x:Name="MinClockSlider" Header="Minimum frequency (MHz)" />
+                                <Slider x:Name="MaxClockSlider" Header="Maximum frequency (MHz)" />
+                                <Slider x:Name="VoltageSlider" Header="Voltage (mV)" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Power -->
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Power" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="PowerUnsupported" Text="Power tuning is not supported on this GPU."
+                                       Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Slider x:Name="PowerSlider" Header="Power limit (%)" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Fans -->
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Fans" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="FanUnsupported" Text="Fan tuning is not supported on this GPU."
+                                       Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel x:Name="FanPanel" Spacing="12">
+                                <ToggleSwitch x:Name="ZeroRpmSwitch" Header="Zero RPM"
+                                              OffContent="Fans always spin" OnContent="Fans stop at low load" />
+                                <TextBlock Text="Fan curve" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel x:Name="FanCurvePanel" Spacing="8" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Startup -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <ToggleSwitch x:Name="ApplyOnStartupSwitch" Header="Apply this profile when Windows starts" />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Action bar -->
+        <Border Grid.Row="1" Padding="32,12" BorderThickness="0,1,0,0"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource LayerFillColorDefaultBrush}">
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Content="Reset to stock" Click="Reset_Click" />
+                <Button Content="Discard changes" Click="Discard_Click" />
+                <Button Content="Apply" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" MinWidth="120" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Page>

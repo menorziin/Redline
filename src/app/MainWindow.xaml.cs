@@ -1,0 +1,43 @@
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using Redline.Pages;
+
+namespace Redline;
+
+public sealed partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        SystemBackdrop = new MicaBackdrop();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "redline.ico"));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 760));
+        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.PreferredMinimumWidth = 760;
+            presenter.PreferredMinimumHeight = 520;
+        }
+
+        ContentFrame.Navigate(typeof(DashboardPage));
+    }
+
+    private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        Type page = args.IsSettingsSelected
+            ? typeof(SettingsPage)
+            : (args.SelectedItemContainer?.Tag as string) switch
+            {
+                "tuning" => typeof(TuningPage),
+                _ => typeof(DashboardPage),
+            };
+        if (ContentFrame.CurrentSourcePageType != page)
+            ContentFrame.Navigate(page, null, new EntranceNavigationTransitionInfo());
+    }
+}
