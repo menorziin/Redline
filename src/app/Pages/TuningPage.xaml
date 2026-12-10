@@ -78,6 +78,31 @@
                     </Border>
                 </StackPanel>
 
+                <!-- Stress test -->
+                <Border x:Name="StressCard" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Stability test" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="Runs the stress test built into the AMD driver to check that your current settings are stable. Apply your changes first. Once started, the test cannot be stopped and runs for the whole duration." />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <ComboBox x:Name="StressDuration" Header="Duration" MinWidth="160" SelectedIndex="2">
+                                <x:String>1 minute</x:String>
+                                <x:String>5 minutes</x:String>
+                                <x:String>10 minutes</x:String>
+                                <x:String>20 minutes</x:String>
+                                <x:String>30 minutes</x:String>
+                            </ComboBox>
+                            <Button x:Name="StressButton" Content="Run stress test" VerticalAlignment="Bottom"
+                                    Click="Stress_Click" />
+                        </StackPanel>
+                        <StackPanel x:Name="StressProgressPanel" Spacing="6" Visibility="Collapsed">
+                            <ProgressBar x:Name="StressProgress" Maximum="1" />
+                            <TextBlock x:Name="StressProgressText" Style="{StaticResource CaptionTextBlockStyle}" />
+                        </StackPanel>
+                        <InfoBar x:Name="StressResult" IsClosable="True" />
+                    </StackPanel>
+                </Border>
+
                 <!-- Startup -->
                 <Border Style="{StaticResource CardBorderStyle}">
                     <ToggleSwitch x:Name="ApplyOnStartupSwitch" Header="Apply this profile when Windows starts" />

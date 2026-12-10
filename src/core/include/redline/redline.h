@@ -21,7 +21,7 @@ extern "C" {
 #define RL_API __declspec(dllimport)
 #endif
 
-#define RL_API_VERSION 3
+#define RL_API_VERSION 4
 
 typedef int32_t rl_status;
 
@@ -180,6 +180,21 @@ RL_API rl_status rl_fan_zero_rpm_set(int32_t gpu, int32_t enabled);
 /* Tuning: factory state */
 RL_API rl_status rl_tuning_is_factory(int32_t gpu, int32_t* factory);
 RL_API rl_status rl_tuning_reset(int32_t gpu);
+
+/*
+ * Stress test built into the driver (the one Adrenalin uses). It runs
+ * asynchronously and cannot be stopped once started.
+ */
+typedef enum rl_stress_state {
+    RL_STRESS_IDLE = 0,
+    RL_STRESS_RUNNING = 1,
+    RL_STRESS_PASSED = 2,
+    RL_STRESS_FAILED = 3,
+} rl_stress_state;
+
+RL_API rl_status rl_stress_supported(int32_t gpu, int32_t* supported);
+RL_API rl_status rl_stress_start(int32_t gpu, int32_t seconds);
+RL_API rl_status rl_stress_state_get(rl_stress_state* state);
 
 /*
  * Profiles: JSON files written by the app (see docs/PROFILE.md).

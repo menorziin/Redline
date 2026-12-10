@@ -1,3 +1,4 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
@@ -25,12 +26,100 @@ public sealed partial class TuningPage : Page
     private bool _fanSupported;
     private bool _zeroRpmSupported;
 
+    private static readonly int[] StressMinutes = [1, 5, 10, 20, 30];
+    private readonly DispatcherQueueTimer _stressTimer;
+    // The test keeps running in the driver even if the user leaves the
+    // page, so its timing is kept per process, not per page instance.
+    private static DateTime _stressStarted;
+    private static TimeSpan _stressLength;
+
     public TuningPage()
     {
         InitializeComponent();
+        _stressTimer = DispatcherQueue.CreateTimer();
+        _stressTimer.Interval = TimeSpan.FromSeconds(1);
+        _stressTimer.Tick += (_, _) => UpdateStress();
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e) => Load();
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        Load();
+        StressCard.Visibility = Gpu.IsStressTestSupported() ? Visibility.Visible : Visibility.Collapsed;
+        if (Gpu.StressTestState() == StressState.Running)
+            _stressTimer.Start();
+        UpdateStress();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e) => _stressTimer.Stop();
+
+    private async void Stress_Click(object sender, RoutedEventArgs e)
+    {
+        int minutes = StressMinutes[Math.Max(StressDuration.SelectedIndex, 0)];
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Run the stress test?",
+            Content = $"The GPU will run at full load for {minutes} minute{(minutes == 1 ? "" : "s")}. "
+                + "The test cannot be stopped once it starts. Save your work in other apps first.",
+            PrimaryButtonText = "Start",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            return;
+        try
+        {
+            Gpu.StartStressTest(minutes * 60);
+            _stressStarted = DateTime.Now;
+            _stressLength = TimeSpan.FromMinutes(minutes);
+            StressResult.IsOpen = false;
+            _stressTimer.Start();
+            UpdateStress();
+        }
+        catch (RedlineException ex)
+        {
+            ShowStressResult(InfoBarSeverity.Error, "Could not start the stress test", ex.Message);
+        }
+    }
+
+    private void UpdateStress()
+    {
+        StressState state = Gpu.StressTestState();
+        bool running = state == StressState.Running;
+        StressButton.IsEnabled = !running;
+        StressDuration.IsEnabled = !running;
+        StressProgressPanel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+
+        if (running)
+        {
+            TimeSpan elapsed = DateTime.Now - _stressStarted;
+            double fraction = _stressLength > TimeSpan.Zero ? Math.Clamp(elapsed / _stressLength, 0, 1) : 0;
+            StressProgress.Value = fraction;
+            TimeSpan left = _stressLength - elapsed;
+            if (left < TimeSpan.Zero)
+                left = TimeSpan.Zero;
+            string metrics = "";
+            if (Gpu.ReadMetrics() is { } m)
+                metrics = $" · {m.TempC:0} °C · hotspot {m.HotspotC:0} °C · {m.BoardPowerW:0} W · {m.ClockMhz} MHz";
+            StressProgressText.Text = $"Running, {left:mm\:ss} left{metrics}";
+            return;
+        }
+
+        _stressTimer.Stop();
+        if (state == StressState.Passed && !StressResult.IsOpen)
+            ShowStressResult(InfoBarSeverity.Success, "Stress test passed", "No errors were detected with the current settings.");
+        else if (state == StressState.Failed && !StressResult.IsOpen)
+            ShowStressResult(InfoBarSeverity.Error, "Stress test failed",
+                "The GPU was not stable. Lower the clock offset or raise the voltage (closer to 0) and test again.");
+    }
+
+    private void ShowStressResult(InfoBarSeverity severity, string title, string message)
+    {
+        StressResult.Severity = severity;
+        StressResult.Title = title;
+        StressResult.Message = message;
+        StressResult.IsOpen = true;
+    }
 
     private void Load()
     {

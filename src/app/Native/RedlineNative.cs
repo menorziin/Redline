@@ -7,7 +7,7 @@ public static class RedlineNative
 {
     private const string Dll = "redline_core.dll";
 
-    public const int ApiVersion = 3;
+    public const int ApiVersion = 4;
 
     public const int RL_OK = 0;
     public const int RL_E_NOT_INITIALIZED = -1;
@@ -89,6 +89,14 @@ public static class RedlineNative
         RsrSharpness = 5,
     }
 
+    public enum StressState
+    {
+        Idle = 0,
+        Running = 1,
+        Passed = 2,
+        Failed = 3,
+    }
+
     [Flags]
     public enum GfxFlags : uint
     {
@@ -156,6 +164,10 @@ public static class RedlineNative
 
     [DllImport(Dll)] public static extern int rl_tuning_is_factory(int gpu, out int factory);
     [DllImport(Dll)] public static extern int rl_tuning_reset(int gpu);
+
+    [DllImport(Dll)] public static extern int rl_stress_supported(int gpu, out int supported);
+    [DllImport(Dll)] public static extern int rl_stress_start(int gpu, int seconds);
+    [DllImport(Dll)] public static extern int rl_stress_state_get(out StressState state);
 
     [DllImport(Dll, CharSet = CharSet.Unicode)] public static extern int rl_profile_apply(string path);
 

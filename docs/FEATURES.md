@@ -77,7 +77,7 @@ Rules for the app:
 | Manual VRAM clock, memory timing | ADLX `IADLXManualVRAMTuning1/2` | P1 | |
 | Power limit, TDC limit | ADLX `IADLXManualPowerTuning(1)` | P0 | |
 | Fan curve, Zero RPM, min acoustic limit, target/min fan speed | ADLX `IADLXManualFanTuning(1)` | P0 | Fan curve resets after driver resets are a common Adrenalin complaint: Redline should watch for resets and reapply |
-| Stress test | ADLX `IADLXSystem3::StartStressTest` | P1 | |
+| Stress test | ADLX `IADLXGPU3::StartStressTest` | P1 | Done. Runs asynchronously and cannot be stopped once started |
 | Tuning profiles (save/load/share) | Redline (JSON) | P0 | |
 | Reapply on boot / after driver timeout | Redline tray service + ADLX tuning events | P0 | Reapply automatically, with a "last profile crashed, back to stock" guard |
 | Smart Access Memory status/toggle | ADLX `IADLXSmartAccessMemory` | P2 | |

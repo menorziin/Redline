@@ -10,7 +10,12 @@ namespace Redline.Pages;
 
 public sealed partial class GraphicsPage : Page
 {
-    private sealed record ParamInfo(Param Param, string Label, string Unit);
+    // Frame rates are typed in a number box, like Adrenalin does;
+    // percentages use a slider.
+    private sealed record ParamInfo(Param Param, string Label, string Unit)
+    {
+        public bool Numeric => Unit == "FPS";
+    }
 
     private sealed record FeatureInfo(Feature Feature, string Title, string Description, params ParamInfo[] Params);
 
@@ -59,6 +64,7 @@ public sealed partial class GraphicsPage : Page
         public required TextBlock Status;
         public required StackPanel ParamPanel;
         public readonly List<(ParamInfo Info, Slider Slider)> Sliders = [];
+        public readonly List<(ParamInfo Info, NumberBox Box)> Boxes = [];
     }
 
     private readonly List<Row> _rows = [];
@@ -166,13 +172,33 @@ public sealed partial class GraphicsPage : Page
 
         var paramPanel = new StackPanel { Spacing = 4, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
         var row = new Row { Info = info, Toggle = toggle, Status = status, ParamPanel = paramPanel };
+        var boxRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         foreach (var p in info.Params)
         {
-            var slider = new Slider { Header = p.Label, Tag = p };
-            slider.ValueChanged += Slider_ValueChanged;
-            paramPanel.Children.Add(slider);
-            row.Sliders.Add((p, slider));
+            if (p.Numeric)
+            {
+                var box = new NumberBox
+                {
+                    Header = $"{p.Label} ({p.Unit})",
+                    Tag = p,
+                    MinWidth = 160,
+                    SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
+                    ValidationMode = NumberBoxValidationMode.InvalidInputOverwritten,
+                };
+                box.ValueChanged += NumberBox_ValueChanged;
+                boxRow.Children.Add(box);
+                row.Boxes.Add((p, box));
+            }
+            else
+            {
+                var slider = new Slider { Header = p.Label, Tag = p };
+                slider.ValueChanged += Slider_ValueChanged;
+                paramPanel.Children.Add(slider);
+                row.Sliders.Add((p, slider));
+            }
         }
+        if (boxRow.Children.Count > 0)
+            paramPanel.Children.Insert(0, boxRow);
 
         toggle.Toggled += (_, _) => OnToggled(row);
         _rows.Add(row);
@@ -217,7 +243,7 @@ public sealed partial class GraphicsPage : Page
         row.Status.Text = problem ?? "";
         row.Status.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
 
-        bool showParams = state.Supported && state.Enabled && row.Sliders.Count > 0;
+        bool showParams = state.Supported && state.Enabled && (row.Sliders.Count > 0 || row.Boxes.Count > 0);
         row.ParamPanel.Visibility = showParams ? Visibility.Visible : Visibility.Collapsed;
         if (!showParams)
             return;
@@ -233,7 +259,39 @@ public sealed partial class GraphicsPage : Page
             slider.Maximum = p.Range.Max;
             slider.StepFrequency = p.Range.Step;
             slider.Value = Math.Clamp(p.Value, p.Range.Min, p.Range.Max);
-            slider.Header = $"{info.Label} ({info.Unit})";
+            slider.Header = $"{info.Label}: {(int)slider.Value} {info.Unit}";
+        }
+        foreach (var (info, box) in row.Boxes)
+        {
+            if (Gpu.GetParam(info.Param) is not { } p || !p.Range.IsValid)
+            {
+                box.IsEnabled = false;
+                continue;
+            }
+            box.IsEnabled = true;
+            box.Minimum = p.Range.Min;
+            box.Maximum = p.Range.Max;
+            box.SmallChange = p.Range.Step;
+            box.LargeChange = 10 * p.Range.Step;
+            box.Value = Math.Clamp(p.Value, p.Range.Min, p.Range.Max);
+            box.Description = $"{p.Range.Min} to {p.Range.Max}";
+        }
+    }
+
+    // A number box commits when the user presses Enter, leaves the box or
+    // uses the spin buttons, so it is applied right away.
+    private void NumberBox_ValueChanged(NumberBox box, NumberBoxValueChangedEventArgs e)
+    {
+        if (_updating || box.Tag is not ParamInfo info || double.IsNaN(box.Value))
+            return;
+        try
+        {
+            Gpu.SetParam(info.Param, (int)Math.Round(box.Value));
+            StatusBar.IsOpen = false;
+        }
+        catch (RedlineException ex)
+        {
+            ShowStatus(InfoBarSeverity.Error, $"Could not change {info.Label}", ex.Message);
         }
     }
 
@@ -257,7 +315,11 @@ public sealed partial class GraphicsPage : Page
 
     private void Slider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
-        if (_updating || sender is not Slider slider)
+        if (sender is not Slider slider)
+            return;
+        if (slider.Tag is ParamInfo info)
+            slider.Header = $"{info.Label}: {(int)slider.Value} {info.Unit}";
+        if (_updating)
             return;
         _dirtySliders.Add(slider);
         _paramTimer.Stop();
