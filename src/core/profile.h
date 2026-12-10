@@ -8,9 +8,9 @@
 namespace redline {
 
 struct GfxSettings {
-    int32_t minMhz = 0;
-    int32_t maxMhz = 0;
-    int32_t voltageMv = 0;
+    std::optional<int32_t> minMhz;
+    std::optional<int32_t> maxMhz;
+    std::optional<int32_t> voltageMv;
 };
 
 struct FanSettings {

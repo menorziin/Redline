@@ -383,58 +383,63 @@ RL_API rl_status rl_power_limit_set(int32_t gpu, int32_t value)
     return fromAdlx(p->SetPowerLimit(value));
 }
 
-RL_API rl_status rl_gfx_ranges(int32_t gpu, rl_range* min_freq, rl_range* max_freq, rl_range* voltage)
+RL_API rl_status rl_gfx_info_get(int32_t gpu, rl_gfx_info* info)
 {
-    if (!min_freq || !max_freq || !voltage)
+    if (!info)
         return RL_E_INVALID_ARG;
+    *info = {};
     IADLXManualGraphicsTuning2Ptr p;
     rl_status st = gfxTuning(gpu, p);
     if (st != RL_OK)
         return st;
-    ADLX_IntRange a{}, b{}, c{};
-    ADLX_RESULT res = p->GetGPUMinFrequencyRange(&a);
-    if (ADLX_SUCCEEDED(res))
-        res = p->GetGPUMaxFrequencyRange(&b);
-    if (ADLX_SUCCEEDED(res))
-        res = p->GetGPUVoltageRange(&c);
-    *min_freq = toRange(a);
-    *max_freq = toRange(b);
-    *voltage = toRange(c);
-    return fromAdlx(res);
+
+    // Read every control on its own: a GPU may expose clocks but not an
+    // absolute voltage, and one failure must not hide the others.
+    ADLX_IntRange r{};
+    adlx_int v = 0;
+    if (ADLX_SUCCEEDED(p->GetGPUMinFrequencyRange(&r)) && ADLX_SUCCEEDED(p->GetGPUMinFrequency(&v))) {
+        info->min_freq = toRange(r);
+        info->min_freq_value = v;
+        info->valid |= RL_GFX_MIN_FREQ;
+    }
+    if (ADLX_SUCCEEDED(p->GetGPUMaxFrequencyRange(&r)) && ADLX_SUCCEEDED(p->GetGPUMaxFrequency(&v))) {
+        info->max_freq = toRange(r);
+        info->max_freq_value = v;
+        info->valid |= RL_GFX_MAX_FREQ;
+    }
+    if (ADLX_SUCCEEDED(p->GetGPUVoltageRange(&r)) && ADLX_SUCCEEDED(p->GetGPUVoltage(&v))) {
+        info->voltage = toRange(r);
+        info->voltage_value = v;
+        info->valid |= RL_GFX_VOLTAGE;
+    }
+
+    IADLXManualGraphicsTuning2_1Ptr p21(p);
+    if (p21 != nullptr) {
+        adlx_int d = 0;
+        if (ADLX_SUCCEEDED(p21->GetGPUMinFrequencyDefault(&d)))
+            info->min_freq_default = d;
+        if (ADLX_SUCCEEDED(p21->GetGPUMaxFrequencyDefault(&d)))
+            info->max_freq_default = d;
+        if (ADLX_SUCCEEDED(p21->GetGPUVoltageDefault(&d)))
+            info->voltage_default = d;
+    }
+    return info->valid ? RL_OK : RL_E_NOT_SUPPORTED;
 }
 
-RL_API rl_status rl_gfx_get(int32_t gpu, int32_t* min_freq, int32_t* max_freq, int32_t* voltage)
+RL_API rl_status rl_gfx_set(int32_t gpu, uint32_t mask, int32_t min_freq, int32_t max_freq, int32_t voltage)
 {
-    if (!min_freq || !max_freq || !voltage)
+    if ((mask & RL_GFX_MIN_FREQ) && (mask & RL_GFX_MAX_FREQ) && min_freq > max_freq)
         return RL_E_INVALID_ARG;
     IADLXManualGraphicsTuning2Ptr p;
     rl_status st = gfxTuning(gpu, p);
     if (st != RL_OK)
         return st;
-    adlx_int a = 0, b = 0, c = 0;
-    ADLX_RESULT res = p->GetGPUMinFrequency(&a);
-    if (ADLX_SUCCEEDED(res))
-        res = p->GetGPUMaxFrequency(&b);
-    if (ADLX_SUCCEEDED(res))
-        res = p->GetGPUVoltage(&c);
-    *min_freq = a;
-    *max_freq = b;
-    *voltage = c;
-    return fromAdlx(res);
-}
-
-RL_API rl_status rl_gfx_set(int32_t gpu, int32_t min_freq, int32_t max_freq, int32_t voltage)
-{
-    if (min_freq > max_freq)
-        return RL_E_INVALID_ARG;
-    IADLXManualGraphicsTuning2Ptr p;
-    rl_status st = gfxTuning(gpu, p);
-    if (st != RL_OK)
-        return st;
-    ADLX_RESULT res = p->SetGPUMinFrequency(min_freq);
-    if (ADLX_SUCCEEDED(res))
+    ADLX_RESULT res = ADLX_OK;
+    if (mask & RL_GFX_MIN_FREQ)
+        res = p->SetGPUMinFrequency(min_freq);
+    if (ADLX_SUCCEEDED(res) && (mask & RL_GFX_MAX_FREQ))
         res = p->SetGPUMaxFrequency(max_freq);
-    if (ADLX_SUCCEEDED(res))
+    if (ADLX_SUCCEEDED(res) && (mask & RL_GFX_VOLTAGE))
         res = p->SetGPUVoltage(voltage);
     return fromAdlx(res);
 }

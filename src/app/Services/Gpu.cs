@@ -19,8 +19,6 @@ public readonly record struct IntRange(int Min, int Max, int Step)
 
 public readonly record struct FeatureState(bool Supported, bool Enabled, int Status);
 
-public readonly record struct GfxState(int MinMhz, int MaxMhz, int VoltageMv);
-
 public readonly record struct FanCurvePoint(int TempC, int SpeedPct);
 
 // Thin, thread-safe wrapper over redline_core.dll for the selected GPU.
@@ -152,20 +150,10 @@ public static class Gpu
             return IsReady && rl_power_limit_get(Index, out int v) == RL_OK ? v : null;
     }
 
-    public static (IntRange Min, IntRange Max, IntRange Voltage)? GfxRanges()
+    public static GfxInfo? Gfx()
     {
         lock (Lock)
-        {
-            if (!IsReady || rl_gfx_ranges(Index, out var a, out var b, out var c) != RL_OK)
-                return null;
-            return (IntRange.From(a), IntRange.From(b), IntRange.From(c));
-        }
-    }
-
-    public static GfxState? Gfx()
-    {
-        lock (Lock)
-            return IsReady && rl_gfx_get(Index, out int a, out int b, out int c) == RL_OK ? new GfxState(a, b, c) : null;
+            return IsReady && rl_gfx_info_get(Index, out var info) == RL_OK ? info : null;
     }
 
     public static (IntRange Speed, IntRange Temp)? FanRanges()

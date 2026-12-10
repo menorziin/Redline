@@ -20,6 +20,7 @@ public sealed partial class TuningPage : Page
     private readonly List<(Preset Preset, string Key)> _availablePresets = [];
     private readonly List<(NumberBox Temp, NumberBox Speed)> _fanRows = [];
     private bool _gfxSupported;
+    private GfxInfo? _gfx;
     private bool _powerSupported;
     private bool _fanSupported;
     private bool _zeroRpmSupported;
@@ -56,17 +57,19 @@ public sealed partial class TuningPage : Page
         int presetIndex = _availablePresets.FindIndex(p => p.Preset == current);
         PresetBox.SelectedIndex = presetIndex >= 0 ? presetIndex : 0;
 
-        // GPU clock and voltage
-        var gfxRanges = Gpu.GfxRanges();
-        var gfx = Gpu.Gfx();
-        _gfxSupported = gfxRanges is not null && gfx is not null;
+        // GPU clock and voltage: each slider stands on its own.
+        _gfx = Gpu.Gfx();
+        GfxFlags gfxValid = _gfx?.Valid ?? 0;
+        _gfxSupported = gfxValid != 0;
         Show(GfxPanel, GfxUnsupported, _gfxSupported);
-        if (_gfxSupported)
+        if (_gfx is { } g)
         {
-            var (min, max, volt) = gfxRanges!.Value;
-            Configure(MinClockSlider, min, gfx!.Value.MinMhz);
-            Configure(MaxClockSlider, max, gfx.Value.MaxMhz);
-            Configure(VoltageSlider, volt, gfx.Value.VoltageMv);
+            SetupSlider(MinClockSlider, gfxValid.HasFlag(GfxFlags.MinFreq), IntRange.From(g.MinFreq),
+                g.MinFreqValue, "Minimum frequency", "MHz", g.MinFreqDefault);
+            SetupSlider(MaxClockSlider, gfxValid.HasFlag(GfxFlags.MaxFreq), IntRange.From(g.MaxFreq),
+                g.MaxFreqValue, "Maximum frequency", "MHz", g.MaxFreqDefault);
+            SetupSlider(VoltageSlider, gfxValid.HasFlag(GfxFlags.Voltage), IntRange.From(g.Voltage),
+                g.VoltageValue, "Voltage", "mV", g.VoltageDefault);
         }
 
         // Power
@@ -75,7 +78,7 @@ public sealed partial class TuningPage : Page
         _powerSupported = powerRange is not null && power is not null;
         Show(PowerSlider, PowerUnsupported, _powerSupported);
         if (_powerSupported)
-            Configure(PowerSlider, powerRange!.Value, power!.Value);
+            SetupSlider(PowerSlider, true, powerRange!.Value, power!.Value, "Power limit", "%", 0, signed: true);
 
         // Fans
         var fanRanges = Gpu.FanRanges();
@@ -107,13 +110,43 @@ public sealed partial class TuningPage : Page
         unsupported.Visibility = supported ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private static void Configure(Slider slider, IntRange range, int value)
+    // Sliders show their current value in the header, plus the factory
+    // default when the driver reports one.
+    private void SetupSlider(Slider slider, bool available, IntRange range, int value, string label, string unit,
+                             int defaultValue, bool signed = false)
     {
+        slider.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        if (!available)
+            return;
+        slider.ValueChanged -= Slider_ValueChanged;
         slider.Minimum = range.Min;
         slider.Maximum = range.Max;
         slider.StepFrequency = range.Step;
         slider.SmallChange = range.Step;
         slider.Value = Math.Clamp(value, range.Min, range.Max);
+        slider.Tag = new SliderLabel(label, unit, defaultValue, signed);
+        slider.ValueChanged += Slider_ValueChanged;
+        UpdateHeader(slider);
+    }
+
+    private sealed record SliderLabel(string Label, string Unit, int Default, bool Signed);
+
+    private void Slider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (sender is Slider slider)
+            UpdateHeader(slider);
+    }
+
+    private static void UpdateHeader(Slider slider)
+    {
+        if (slider.Tag is not SliderLabel l)
+            return;
+        int v = (int)slider.Value;
+        string value = l.Signed && v > 0 ? $"+{v}" : v.ToString();
+        string text = $"{l.Label}: {value} {l.Unit}";
+        if (l.Default != 0)
+            text += $"  (default {l.Default} {l.Unit})";
+        slider.Header = text;
     }
 
     private void BuildFanCurve(IntRange temp, IntRange speed, IReadOnlyList<FanCurvePoint> curve)
@@ -172,13 +205,13 @@ public sealed partial class TuningPage : Page
             return profile;
         }
 
-        if (_gfxSupported)
+        if (_gfx is { } g && g.Valid != 0)
         {
             profile.Tuning.Gfx = new GfxSection
             {
-                MinMhz = (int)MinClockSlider.Value,
-                MaxMhz = (int)MaxClockSlider.Value,
-                VoltageMv = (int)VoltageSlider.Value,
+                MinMhz = g.Valid.HasFlag(GfxFlags.MinFreq) ? (int)MinClockSlider.Value : null,
+                MaxMhz = g.Valid.HasFlag(GfxFlags.MaxFreq) ? (int)MaxClockSlider.Value : null,
+                VoltageMv = g.Valid.HasFlag(GfxFlags.Voltage) ? (int)VoltageSlider.Value : null,
             };
         }
         if (_powerSupported)
@@ -198,7 +231,8 @@ public sealed partial class TuningPage : Page
 
     private string? Validate()
     {
-        if (_gfxSupported && MinClockSlider.Value > MaxClockSlider.Value)
+        if (_gfx is { } g && g.Valid.HasFlag(GfxFlags.MinFreq | GfxFlags.MaxFreq)
+            && MinClockSlider.Value > MaxClockSlider.Value)
             return "The minimum frequency must not be higher than the maximum frequency.";
         for (int i = 1; i < _fanRows.Count; i++)
         {

@@ -7,7 +7,7 @@ public static class RedlineNative
 {
     private const string Dll = "redline_core.dll";
 
-    public const int ApiVersion = 2;
+    public const int ApiVersion = 3;
 
     public const int RL_OK = 0;
     public const int RL_E_NOT_INITIALIZED = -1;
@@ -89,6 +89,29 @@ public static class RedlineNative
         RsrSharpness = 5,
     }
 
+    [Flags]
+    public enum GfxFlags : uint
+    {
+        MinFreq = 1 << 0,
+        MaxFreq = 1 << 1,
+        Voltage = 1 << 2,
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GfxInfo
+    {
+        public GfxFlags Valid;
+        public Range MinFreq;
+        public Range MaxFreq;
+        public Range Voltage;
+        public int MinFreqValue;
+        public int MaxFreqValue;
+        public int VoltageValue;
+        public int MinFreqDefault;
+        public int MaxFreqDefault;
+        public int VoltageDefault;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct FanPoint
     {
@@ -121,9 +144,8 @@ public static class RedlineNative
     [DllImport(Dll)] public static extern int rl_power_limit_get(int gpu, out int value);
     [DllImport(Dll)] public static extern int rl_power_limit_set(int gpu, int value);
 
-    [DllImport(Dll)] public static extern int rl_gfx_ranges(int gpu, out Range minFreq, out Range maxFreq, out Range voltage);
-    [DllImport(Dll)] public static extern int rl_gfx_get(int gpu, out int minFreq, out int maxFreq, out int voltage);
-    [DllImport(Dll)] public static extern int rl_gfx_set(int gpu, int minFreq, int maxFreq, int voltage);
+    [DllImport(Dll)] public static extern int rl_gfx_info_get(int gpu, out GfxInfo info);
+    [DllImport(Dll)] public static extern int rl_gfx_set(int gpu, GfxFlags mask, int minFreq, int maxFreq, int voltage);
 
     [DllImport(Dll)] public static extern int rl_fan_ranges(int gpu, out Range speedPct, out Range tempC);
     [DllImport(Dll)] public static extern int rl_fan_curve_get(int gpu, [Out] FanPoint[] points, int capacity, out int count);

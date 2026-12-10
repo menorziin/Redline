@@ -7,6 +7,9 @@
 #include "SDK/Include/I3DSettings3.h"
 #include "SDK/Include/IDisplaySettings.h"
 #include "SDK/Include/IDisplays.h"
+#include "SDK/Include/IGPUManualFanTuning.h"
+#include "SDK/Include/IGPUManualGFXTuning.h"
+#include "SDK/Include/IGPUManualPowerTuning.h"
 #include "SDK/Include/IGPUTuning.h"
 #include "SDK/Include/IPerformanceMonitoring.h"
 #include "SDK/Include/ISystem2.h"
@@ -112,6 +115,70 @@ void addTuning(ReportSection& s, IADLXSystem* sys, IADLXGPUPtr gpu)
     check("Manual VRAM", &IADLXGPUTuningServices::IsSupportedManualVRAMTuning);
     check("Manual fan curve", &IADLXGPUTuningServices::IsSupportedManualFanTuning);
     check("Manual power limit", &IADLXGPUTuningServices::IsSupportedManualPowerTuning);
+
+    auto rangeText = [](ADLX_RESULT r, const ADLX_IntRange& range, ADLX_RESULT vr, adlx_int value) {
+        if (ADLX_FAILED(r))
+            return fail(r);
+        std::string text = std::to_string(range.minValue) + " .. " + std::to_string(range.maxValue) + " step "
+            + std::to_string(range.step);
+        text += ADLX_SUCCEEDED(vr) ? ", current " + std::to_string(value) : ", current " + fail(vr);
+        return text;
+    };
+
+    // Clock/voltage details: which interface the driver hands out and
+    // which controls actually answer.
+    IADLXInterfacePtr gfxItf;
+    res = t->GetManualGFXTuning(gpu, &gfxItf);
+    if (ADLX_FAILED(res) || gfxItf == nullptr) {
+        s.add("GFX interface", fail(res));
+    } else {
+        IADLXManualGraphicsTuning2Ptr g2(gfxItf);
+        IADLXManualGraphicsTuning1Ptr g1(gfxItf);
+        if (g2 != nullptr) {
+            IADLXManualGraphicsTuning2_1Ptr g21(gfxItf);
+            s.add("GFX interface", g21 != nullptr ? "IADLXManualGraphicsTuning2_1" : "IADLXManualGraphicsTuning2");
+            ADLX_IntRange r{};
+            adlx_int v = 0;
+            ADLX_RESULT rr = g2->GetGPUMinFrequencyRange(&r);
+            ADLX_RESULT vr = g2->GetGPUMinFrequency(&v);
+            s.add("GFX min frequency (MHz)", rangeText(rr, r, vr, v));
+            rr = g2->GetGPUMaxFrequencyRange(&r);
+            vr = g2->GetGPUMaxFrequency(&v);
+            s.add("GFX max frequency (MHz)", rangeText(rr, r, vr, v));
+            rr = g2->GetGPUVoltageRange(&r);
+            vr = g2->GetGPUVoltage(&v);
+            s.add("GFX voltage (mV)", rangeText(rr, r, vr, v));
+        } else if (g1 != nullptr) {
+            s.add("GFX interface", "IADLXManualGraphicsTuning1 (per-state tuning)");
+        } else {
+            s.add("GFX interface", "unknown");
+        }
+    }
+
+    IADLXInterfacePtr powerItf;
+    res = t->GetManualPowerTuning(gpu, &powerItf);
+    IADLXManualPowerTuningPtr power(powerItf);
+    if (ADLX_SUCCEEDED(res) && power != nullptr) {
+        ADLX_IntRange r{};
+        adlx_int v = 0;
+        ADLX_RESULT rr = power->GetPowerLimitRange(&r);
+        ADLX_RESULT vr = power->GetPowerLimit(&v);
+        s.add("Power limit (%)", rangeText(rr, r, vr, v));
+    }
+
+    IADLXInterfacePtr fanItf;
+    res = t->GetManualFanTuning(gpu, &fanItf);
+    IADLXManualFanTuningPtr fan(fanItf);
+    if (ADLX_SUCCEEDED(res) && fan != nullptr) {
+        ADLX_IntRange speed{}, temp{};
+        if (ADLX_SUCCEEDED(fan->GetFanTuningRanges(&speed, &temp))) {
+            s.add("Fan speed range (%)", std::to_string(speed.minValue) + " .. " + std::to_string(speed.maxValue));
+            s.add("Fan temperature range (C)", std::to_string(temp.minValue) + " .. " + std::to_string(temp.maxValue));
+        }
+        IADLXManualFanTuningStateListPtr states;
+        if (ADLX_SUCCEEDED(fan->GetFanTuningStates(&states)) && states != nullptr)
+            s.add("Fan curve points", std::to_string(states->Size()));
+    }
 }
 
 void addMetrics(ReportSection& s, IADLXSystem* sys, IADLXGPUPtr gpu)

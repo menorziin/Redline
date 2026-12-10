@@ -23,9 +23,9 @@ public sealed class TuningSection
 
 public sealed class GfxSection
 {
-    [JsonPropertyName("min_mhz")] public int MinMhz { get; set; }
-    [JsonPropertyName("max_mhz")] public int MaxMhz { get; set; }
-    [JsonPropertyName("voltage_mv")] public int VoltageMv { get; set; }
+    [JsonPropertyName("min_mhz")] public int? MinMhz { get; set; }
+    [JsonPropertyName("max_mhz")] public int? MaxMhz { get; set; }
+    [JsonPropertyName("voltage_mv")] public int? VoltageMv { get; set; }
 }
 
 public sealed class FanSection

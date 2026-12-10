@@ -21,7 +21,7 @@ extern "C" {
 #define RL_API __declspec(dllimport)
 #endif
 
-#define RL_API_VERSION 2
+#define RL_API_VERSION 3
 
 typedef int32_t rl_status;
 
@@ -78,6 +78,28 @@ typedef enum rl_preset {
     RL_PRESET_TURBO = 3,
     RL_PRESET_RAGE = 4,
 } rl_preset;
+
+/* Bits of rl_gfx_info.valid and the mask of rl_gfx_set. */
+enum {
+    RL_GFX_MIN_FREQ = 1 << 0,
+    RL_GFX_MAX_FREQ = 1 << 1,
+    RL_GFX_VOLTAGE = 1 << 2,
+};
+
+/* Manual GPU clock/voltage tuning. Each control is independent: some
+ * GPUs expose only part of them. Defaults are 0 when unknown. */
+typedef struct rl_gfx_info {
+    uint32_t valid;
+    rl_range min_freq;
+    rl_range max_freq;
+    rl_range voltage;
+    int32_t min_freq_value;
+    int32_t max_freq_value;
+    int32_t voltage_value;
+    int32_t min_freq_default;
+    int32_t max_freq_default;
+    int32_t voltage_default;
+} rl_gfx_info;
 
 typedef struct rl_fan_point {
     int32_t temp_c;
@@ -143,9 +165,9 @@ RL_API rl_status rl_power_limit_get(int32_t gpu, int32_t* value);
 RL_API rl_status rl_power_limit_set(int32_t gpu, int32_t value);
 
 /* Tuning: GPU clock (MHz) and voltage (mV) */
-RL_API rl_status rl_gfx_ranges(int32_t gpu, rl_range* min_freq, rl_range* max_freq, rl_range* voltage);
-RL_API rl_status rl_gfx_get(int32_t gpu, int32_t* min_freq, int32_t* max_freq, int32_t* voltage);
-RL_API rl_status rl_gfx_set(int32_t gpu, int32_t min_freq, int32_t max_freq, int32_t voltage);
+RL_API rl_status rl_gfx_info_get(int32_t gpu, rl_gfx_info* info);
+/* Only the controls whose bit is in mask are written. */
+RL_API rl_status rl_gfx_set(int32_t gpu, uint32_t mask, int32_t min_freq, int32_t max_freq, int32_t voltage);
 
 /* Tuning: fans */
 RL_API rl_status rl_fan_ranges(int32_t gpu, rl_range* speed_pct, rl_range* temp_c);

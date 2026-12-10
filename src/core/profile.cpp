@@ -48,8 +48,14 @@ rl_status loadProfile(const wchar_t* path, Profile& out)
             out.powerLimit = t["power_limit"].get<int32_t>();
         if (t.contains("gfx") && t["gfx"].is_object()) {
             const json& g = t["gfx"];
-            out.gfx = GfxSettings{g.at("min_mhz").get<int32_t>(), g.at("max_mhz").get<int32_t>(),
-                                  g.at("voltage_mv").get<int32_t>()};
+            GfxSettings gfx;
+            if (g.contains("min_mhz") && g["min_mhz"].is_number_integer())
+                gfx.minMhz = g["min_mhz"].get<int32_t>();
+            if (g.contains("max_mhz") && g["max_mhz"].is_number_integer())
+                gfx.maxMhz = g["max_mhz"].get<int32_t>();
+            if (g.contains("voltage_mv") && g["voltage_mv"].is_number_integer())
+                gfx.voltageMv = g["voltage_mv"].get<int32_t>();
+            out.gfx = gfx;
         }
         if (t.contains("fan") && t["fan"].is_object()) {
             const json& f = t["fan"];
@@ -81,8 +87,13 @@ rl_status applyProfile(const Profile& p)
             first = st;
     };
 
-    if (p.gfx)
-        track(rl_gfx_set(p.gpu, p.gfx->minMhz, p.gfx->maxMhz, p.gfx->voltageMv));
+    if (p.gfx) {
+        uint32_t mask = (p.gfx->minMhz ? RL_GFX_MIN_FREQ : 0u) | (p.gfx->maxMhz ? RL_GFX_MAX_FREQ : 0u)
+            | (p.gfx->voltageMv ? RL_GFX_VOLTAGE : 0u);
+        if (mask)
+            track(rl_gfx_set(p.gpu, mask, p.gfx->minMhz.value_or(0), p.gfx->maxMhz.value_or(0),
+                             p.gfx->voltageMv.value_or(0)));
+    }
     if (p.powerLimit)
         track(rl_power_limit_set(p.gpu, *p.powerLimit));
     if (p.fan) {
