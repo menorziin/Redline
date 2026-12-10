@@ -31,7 +31,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 
 | Component | What it is |
 |---|---|
-| `Redline.exe` | The app (WinUI 3, .NET 10). Monitoring, tuning and settings |
+| `Redline.exe` | The app (WinUI 3, .NET 10). Monitoring, graphics, tuning and settings. English and Brazilian Portuguese, light and dark theme |
 | `redline-service.exe` | Tray process that applies your profile at logon and reapplies it after driver resets |
 | `redline_core.dll` | Native core with a C API over ADLX, shared by the app and the service |
 | `redline-probe.exe` | Read-only capability report |

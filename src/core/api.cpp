@@ -202,6 +202,20 @@ RL_API rl_status rl_gpu_driver_version(int32_t gpu, char* buf, int32_t len)
     return ADLX_SUCCEEDED(res) ? copyString(ver, buf, len) : fromAdlx(res);
 }
 
+RL_API rl_status rl_gpu_software_version(int32_t gpu, char* buf, int32_t len)
+{
+    IADLXGPUPtr g;
+    rl_status st = gpuAt(gpu, g);
+    if (st != RL_OK)
+        return st;
+    IADLXGPU2Ptr g2(g);
+    if (g2 == nullptr)
+        return RL_E_NOT_SUPPORTED;
+    const char* ver = nullptr;
+    ADLX_RESULT res = g2->AMDSoftwareVersion(&ver);
+    return ADLX_SUCCEEDED(res) ? copyString(ver, buf, len) : fromAdlx(res);
+}
+
 RL_API rl_status rl_gpu_vram_total(int32_t gpu, int32_t* mb)
 {
     if (!mb)

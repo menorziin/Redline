@@ -8,6 +8,7 @@
 #include <shlobj.h>
 
 #include <cwchar>
+#include <cstdio>
 #include <filesystem>
 #include <string>
 
@@ -53,6 +54,84 @@ struct App {
 };
 
 App g_app;
+
+// Tray strings. The service follows the app's language setting
+// (settings.json) and otherwise the Windows display language.
+enum Str {
+    S_OPEN,
+    S_APPLY,
+    S_RESET,
+    S_AUTOSTART,
+    S_EXIT,
+    S_CRASH_GUARD,
+    S_REAPPLIED,
+    S_APPLIED,
+    S_APPLY_FAILED,
+    S_RESET_DONE,
+    S_NO_DRIVER,
+    S_COUNT,
+};
+
+const wchar_t* const kEnglish[S_COUNT] = {
+    L"Open Redline",
+    L"Apply profile",
+    L"Reset tuning to stock",
+    L"Start with Windows",
+    L"Exit",
+    L"The previous session did not finish cleanly after applying your profile. Tuning was left at stock settings.",
+    L"The driver reset your tuning. Your profile was applied again.",
+    L"Profile applied.",
+    L"Could not apply the profile.",
+    L"Tuning reset to stock settings.",
+    L"Could not talk to the AMD driver. Is the AMD display driver installed?",
+};
+
+const wchar_t* const kPortuguese[S_COUNT] = {
+    L"Abrir o Redline",
+    L"Aplicar perfil",
+    L"Restaurar ajustes de fábrica",
+    L"Iniciar com o Windows",
+    L"Sair",
+    L"A sessão anterior não terminou normalmente depois de aplicar seu perfil. Os ajustes ficaram no padrão de fábrica.",
+    L"O driver desfez seus ajustes. O perfil foi aplicado de novo.",
+    L"Perfil aplicado.",
+    L"Não foi possível aplicar o perfil.",
+    L"Ajustes restaurados para o padrão de fábrica.",
+    L"Não foi possível falar com o driver da AMD. O driver de vídeo da AMD está instalado?",
+};
+
+const wchar_t* const* g_strings = kEnglish;
+
+const wchar_t* tr(Str id)
+{
+    return g_strings[id];
+}
+
+void loadLanguage(const fs::path& settingsPath)
+{
+    std::string setting = "system";
+    if (FILE* f = _wfopen(settingsPath.c_str(), L"rb")) {
+        std::string text;
+        char buf[1024];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+            text.append(buf, n);
+        fclose(f);
+        // settings.json is tiny and written by the app; a full JSON parser
+        // is not worth linking here.
+        size_t key = text.find("\"language\"");
+        if (key != std::string::npos) {
+            size_t q1 = text.find('"', text.find(':', key) + 1);
+            size_t q2 = q1 == std::string::npos ? q1 : text.find('"', q1 + 1);
+            if (q2 != std::string::npos)
+                setting = text.substr(q1 + 1, q2 - q1 - 1);
+        }
+    }
+    bool portuguese = setting == "pt-BR";
+    if (setting == "system")
+        portuguese = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_PORTUGUESE;
+    g_strings = portuguese ? kPortuguese : kEnglish;
+}
 
 fs::path exeDir()
 {
@@ -146,9 +225,7 @@ void startupApply()
     std::error_code ec;
     if (fs::exists(g_app.pendingPath, ec)) {
         fs::remove(g_app.pendingPath, ec);
-        notify(L"Redline", L"The previous session did not finish cleanly after applying your profile. "
-                           L"Tuning was left at stock settings.",
-               NIIF_WARNING);
+        notify(L"Redline", tr(S_CRASH_GUARD), NIIF_WARNING);
         return;
     }
 
@@ -179,7 +256,7 @@ void watchTick()
         return;
     g_app.lastReapply = GetTickCount64();
     if (applyProfile() == RL_OK)
-        notify(L"Redline", L"The driver reset your tuning. Your profile was applied again.");
+        notify(L"Redline", tr(S_REAPPLIED));
 }
 
 void openApp()
@@ -191,14 +268,14 @@ void openApp()
 void showMenu()
 {
     HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, ID_OPEN, L"Open Redline");
+    AppendMenuW(menu, MF_STRING, ID_OPEN, tr(S_OPEN));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     const UINT tuningFlags = (g_app.coreReady && hasProfile()) ? MF_STRING : MF_STRING | MF_GRAYED;
-    AppendMenuW(menu, tuningFlags, ID_REAPPLY, L"Apply profile");
-    AppendMenuW(menu, g_app.coreReady ? MF_STRING : MF_STRING | MF_GRAYED, ID_RESET, L"Reset tuning to stock");
+    AppendMenuW(menu, tuningFlags, ID_REAPPLY, tr(S_APPLY));
+    AppendMenuW(menu, g_app.coreReady ? MF_STRING : MF_STRING | MF_GRAYED, ID_RESET, tr(S_RESET));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING | (autostartEnabled() ? MF_CHECKED : 0), ID_AUTOSTART, L"Start with Windows");
-    AppendMenuW(menu, MF_STRING, ID_EXIT, L"Exit");
+    AppendMenuW(menu, MF_STRING | (autostartEnabled() ? MF_CHECKED : 0), ID_AUTOSTART, tr(S_AUTOSTART));
+    AppendMenuW(menu, MF_STRING, ID_EXIT, tr(S_EXIT));
     SetMenuDefaultItem(menu, ID_OPEN, FALSE);
 
     POINT pt;
@@ -216,13 +293,13 @@ void onCommand(UINT id)
         break;
     case ID_REAPPLY:
         if (applyProfile() == RL_OK)
-            notify(L"Redline", L"Profile applied.");
+            notify(L"Redline", tr(S_APPLIED));
         else
-            notify(L"Redline", L"Could not apply the profile.", NIIF_ERROR);
+            notify(L"Redline", tr(S_APPLY_FAILED), NIIF_ERROR);
         break;
     case ID_RESET:
         if (rl_tuning_reset(0) == RL_OK)
-            notify(L"Redline", L"Tuning reset to stock settings.");
+            notify(L"Redline", tr(S_RESET_DONE));
         break;
     case ID_AUTOSTART:
         setAutostart(!autostartEnabled());
@@ -294,6 +371,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
     g_app.dataDir = appDataDir();
     g_app.profilePath = g_app.dataDir / L"profile.json";
     g_app.pendingPath = g_app.dataDir / L"apply.pending";
+    loadLanguage(g_app.dataDir / L"settings.json");
     g_app.taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
 
     WNDCLASSEXW wc{sizeof(wc)};
@@ -312,7 +390,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
     const rl_status st = rl_init();
     g_app.coreReady = st == RL_OK;
     if (!g_app.coreReady) {
-        notify(L"Redline", L"Could not talk to the AMD driver. Is the AMD display driver installed?", NIIF_ERROR);
+        notify(L"Redline", tr(S_NO_DRIVER), NIIF_ERROR);
     } else {
         startupApply();
         SetTimer(g_app.hwnd, kWatchTimer, kWatchIntervalMs, nullptr);

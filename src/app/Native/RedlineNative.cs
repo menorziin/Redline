@@ -7,7 +7,7 @@ public static class RedlineNative
 {
     private const string Dll = "redline_core.dll";
 
-    public const int ApiVersion = 4;
+    public const int ApiVersion = 5;
 
     public const int RL_OK = 0;
     public const int RL_E_NOT_INITIALIZED = -1;
@@ -135,6 +135,7 @@ public static class RedlineNative
     [DllImport(Dll)] public static extern int rl_gpu_count(out int count);
     [DllImport(Dll)] public static extern int rl_gpu_name(int gpu, byte[] buf, int len);
     [DllImport(Dll)] public static extern int rl_gpu_driver_version(int gpu, byte[] buf, int len);
+    [DllImport(Dll)] public static extern int rl_gpu_software_version(int gpu, byte[] buf, int len);
     [DllImport(Dll)] public static extern int rl_gpu_vram_total(int gpu, out int mb);
 
     [DllImport(Dll)] public static extern int rl_metrics_get(int gpu, out Metrics metrics);

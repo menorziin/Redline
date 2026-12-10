@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Redline.Localization;
 using Redline.Services;
 using static Redline.Native.RedlineNative;
 
@@ -21,40 +22,34 @@ public sealed partial class GraphicsPage : Page
 
     private sealed record SectionInfo(string Title, string? Description, params FeatureInfo[] Features);
 
+    private static ParamInfo P(Param param, string key, string unit) => new(param, Loc.Get(key), unit);
+
+    private static FeatureInfo F(Feature feature, string key, params ParamInfo[] ps) =>
+        new(feature, Loc.Get($"graphics.{key}"), Loc.Get($"graphics.{key}.desc"), ps);
+
     private static readonly SectionInfo[] Layout =
     [
-        new("AMD FSR (machine learning)",
-            "Upgrades games that ship FSR 3.1 or newer on DirectX 12. FSR must also be turned on in the game's own settings.",
-            new FeatureInfo(Feature.FsrMlUpscaling, "FSR 4 upscaling",
-                "Replaces the game's FSR 3.1 upscaling with the ML-based model."),
-            new FeatureInfo(Feature.FsrMlFrameGen, "ML frame generation",
-                "Replaces FSR 3.1.4+ frame generation with the ML-based version (2x). Windows 11 and RX 9000 only.")),
+        new(Loc.Get("graphics.section.fsr"), Loc.Get("graphics.section.fsr.desc"),
+            F(Feature.FsrMlUpscaling, "fsr_upscaling"),
+            F(Feature.FsrMlFrameGen, "fsr_framegen")),
 
-        new("Latency and frame rate", null,
-            new FeatureInfo(Feature.AntiLag, "Radeon Anti-Lag",
-                "Reduces input lag in games limited by the GPU."),
-            new FeatureInfo(Feature.Chill, "Radeon Chill",
-                "Lowers the frame rate when there is little movement, to save power and heat.",
-                new ParamInfo(Param.ChillMinFps, "Minimum FPS", "FPS"),
-                new ParamInfo(Param.ChillMaxFps, "Maximum FPS", "FPS")),
-            new FeatureInfo(Feature.Boost, "Radeon Boost",
-                "Lowers the resolution during fast motion for a higher frame rate.",
-                new ParamInfo(Param.BoostMinRes, "Minimum resolution", "%")),
-            new FeatureInfo(Feature.Frtc, "Frame Rate Target Control",
-                "Caps the frame rate in full-screen games.",
-                new ParamInfo(Param.FrtcFps, "Target", "FPS")),
-            new FeatureInfo(Feature.EnhancedSync, "Enhanced Sync",
-                "Reduces tearing with less input lag than V-Sync."),
-            new FeatureInfo(Feature.Afmf, "AMD Fluid Motion Frames",
-                "Driver-level frame generation for DirectX 11 and 12 games. It may not activate without AMD Software running.")),
+        new(Loc.Get("graphics.section.latency"), null,
+            F(Feature.AntiLag, "anti_lag"),
+            F(Feature.Chill, "chill",
+                P(Param.ChillMinFps, "graphics.param.min_fps", "FPS"),
+                P(Param.ChillMaxFps, "graphics.param.max_fps", "FPS")),
+            F(Feature.Boost, "boost",
+                P(Param.BoostMinRes, "graphics.param.min_res", "%")),
+            F(Feature.Frtc, "frtc",
+                P(Param.FrtcFps, "graphics.param.target", "FPS")),
+            F(Feature.EnhancedSync, "enhanced_sync"),
+            F(Feature.Afmf, "afmf")),
 
-        new("Image quality", null,
-            new FeatureInfo(Feature.ImageSharpening, "Radeon Image Sharpening",
-                "Sharpens the image in games.",
-                new ParamInfo(Param.Sharpness, "Sharpness", "%")),
-            new FeatureInfo(Feature.Rsr, "Radeon Super Resolution",
-                "Upscales games that run below native resolution in exclusive full screen.",
-                new ParamInfo(Param.RsrSharpness, "Sharpness", "%"))),
+        new(Loc.Get("graphics.section.image"), null,
+            F(Feature.ImageSharpening, "sharpening",
+                P(Param.Sharpness, "graphics.param.sharpness", "%")),
+            F(Feature.Rsr, "rsr",
+                P(Param.RsrSharpness, "graphics.param.sharpness", "%"))),
     ];
 
     private sealed class Row
@@ -86,7 +81,7 @@ public sealed partial class GraphicsPage : Page
     {
         if (!Gpu.IsReady)
         {
-            ShowStatus(InfoBarSeverity.Error, "No supported AMD GPU found", Gpu.StatusName(Gpu.InitStatus));
+            ShowStatus(InfoBarSeverity.Error, Loc.Get("common.no_gpu"), Gpu.StatusName(Gpu.InitStatus));
             Sections.IsHitTestVisible = false;
             Sections.Opacity = 0.4;
             return;
@@ -118,9 +113,8 @@ public sealed partial class GraphicsPage : Page
                 panel.Children.Add(new TextBlock
                 {
                     Text = desc,
-                    TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 0, 0, 4),
-                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    Style = (Style)Application.Current.Resources["SecondaryBodyStyle"],
                 });
             }
             foreach (var feature in section.Features)
@@ -139,14 +133,11 @@ public sealed partial class GraphicsPage : Page
         var description = new TextBlock
         {
             Text = info.Description,
-            TextWrapping = TextWrapping.Wrap,
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Style = (Style)Application.Current.Resources["SecondaryCaptionStyle"],
         };
         var status = new TextBlock
         {
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"],
+            Style = (Style)Application.Current.Resources["CautionCaptionStyle"],
             Visibility = Visibility.Collapsed,
         };
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
@@ -235,10 +226,10 @@ public sealed partial class GraphicsPage : Page
 
         string? problem = state.Status switch
         {
-            RL_OK when !state.Supported => "Not supported on this GPU or driver.",
+            RL_OK when !state.Supported => Loc.Get("graphics.not_supported"),
             RL_OK => null,
-            RL_E_NOT_SUPPORTED => "Not supported on this GPU or driver.",
-            _ => $"Unavailable: the driver returned {Gpu.StatusName(state.Status)}.",
+            RL_E_NOT_SUPPORTED => Loc.Get("graphics.not_supported"),
+            _ => Loc.Format("graphics.unavailable", Gpu.StatusName(state.Status)),
         };
         row.Status.Text = problem ?? "";
         row.Status.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
@@ -274,7 +265,7 @@ public sealed partial class GraphicsPage : Page
             box.SmallChange = p.Range.Step;
             box.LargeChange = 10 * p.Range.Step;
             box.Value = Math.Clamp(p.Value, p.Range.Min, p.Range.Max);
-            box.Description = $"{p.Range.Min} to {p.Range.Max}";
+            box.Description = Loc.Format("graphics.range", p.Range.Min, p.Range.Max);
         }
     }
 
@@ -291,7 +282,7 @@ public sealed partial class GraphicsPage : Page
         }
         catch (RedlineException ex)
         {
-            ShowStatus(InfoBarSeverity.Error, $"Could not change {info.Label}", ex.Message);
+            ShowStatus(InfoBarSeverity.Error, Loc.Format("graphics.change_failed", info.Label), ex.Message);
         }
     }
 
@@ -306,7 +297,7 @@ public sealed partial class GraphicsPage : Page
         }
         catch (RedlineException ex)
         {
-            ShowStatus(InfoBarSeverity.Error, $"Could not change {row.Info.Title}", ex.Message);
+            ShowStatus(InfoBarSeverity.Error, Loc.Format("graphics.change_failed", row.Info.Title), ex.Message);
         }
         // Some features turn others off (Chill, Boost and Anti-Lag do not
         // mix), so reread everything from the driver.
@@ -338,7 +329,7 @@ public sealed partial class GraphicsPage : Page
             }
             catch (RedlineException ex)
             {
-                ShowStatus(InfoBarSeverity.Error, $"Could not change {info.Label}", ex.Message);
+                ShowStatus(InfoBarSeverity.Error, Loc.Format("graphics.change_failed", info.Label), ex.Message);
             }
         }
         _dirtySliders.Clear();

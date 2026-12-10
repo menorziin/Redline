@@ -21,7 +21,7 @@ extern "C" {
 #define RL_API __declspec(dllimport)
 #endif
 
-#define RL_API_VERSION 4
+#define RL_API_VERSION 5
 
 typedef int32_t rl_status;
 
@@ -143,6 +143,8 @@ RL_API const char* rl_status_name(rl_status status);
 RL_API rl_status rl_gpu_count(int32_t* count);
 RL_API rl_status rl_gpu_name(int32_t gpu, char* buf, int32_t len);
 RL_API rl_status rl_gpu_driver_version(int32_t gpu, char* buf, int32_t len);
+/* Driver package version, e.g. "26.11.2". */
+RL_API rl_status rl_gpu_software_version(int32_t gpu, char* buf, int32_t len);
 RL_API rl_status rl_gpu_vram_total(int32_t gpu, int32_t* mb);
 
 /* Live metrics */

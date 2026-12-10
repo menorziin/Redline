@@ -2,6 +2,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Redline.Localization;
 using Redline.Services;
 using static Redline.Native.RedlineNative;
 
@@ -11,11 +12,11 @@ public sealed partial class TuningPage : Page
 {
     private static readonly (Preset Preset, string Key, string Label)[] Presets =
     [
-        (Preset.Balanced, "balanced", "Default (Balanced)"),
-        (Preset.Quiet, "quiet", "Quiet"),
-        (Preset.PowerSaver, "power_saver", "Power Saver"),
-        (Preset.Turbo, "turbo", "Turbo"),
-        (Preset.Rage, "rage", "Rage"),
+        (Preset.Balanced, "balanced", Loc.Get("preset.default_balanced")),
+        (Preset.Quiet, "quiet", Loc.Get("preset.quiet")),
+        (Preset.PowerSaver, "power_saver", Loc.Get("preset.power_saver")),
+        (Preset.Turbo, "turbo", Loc.Get("preset.turbo")),
+        (Preset.Rage, "rage", Loc.Get("preset.rage")),
     ];
 
     private readonly List<(Preset Preset, string Key)> _availablePresets = [];
@@ -39,6 +40,9 @@ public sealed partial class TuningPage : Page
         _stressTimer = DispatcherQueue.CreateTimer();
         _stressTimer.Interval = TimeSpan.FromSeconds(1);
         _stressTimer.Tick += (_, _) => UpdateStress();
+        foreach (int m in StressMinutes)
+            StressDuration.Items.Add(Loc.Format(m == 1 ? "stress.minute" : "stress.minutes", m));
+        StressDuration.SelectedIndex = 2;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -58,11 +62,10 @@ public sealed partial class TuningPage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Run the stress test?",
-            Content = $"The GPU will run at full load for {minutes} minute{(minutes == 1 ? "" : "s")}. "
-                + "The test cannot be stopped once it starts. Save your work in other apps first.",
-            PrimaryButtonText = "Start",
-            CloseButtonText = "Cancel",
+            Title = Loc.Get("stress.confirm.title"),
+            Content = Loc.Format("stress.confirm.message", minutes),
+            PrimaryButtonText = Loc.Get("stress.confirm.start"),
+            CloseButtonText = Loc.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
@@ -78,7 +81,7 @@ public sealed partial class TuningPage : Page
         }
         catch (RedlineException ex)
         {
-            ShowStressResult(InfoBarSeverity.Error, "Could not start the stress test", ex.Message);
+            ShowStressResult(InfoBarSeverity.Error, Loc.Get("stress.start_failed"), ex.Message);
         }
     }
 
@@ -100,17 +103,16 @@ public sealed partial class TuningPage : Page
                 left = TimeSpan.Zero;
             string metrics = "";
             if (Gpu.ReadMetrics() is { } m)
-                metrics = $" · {m.TempC:0} °C · hotspot {m.HotspotC:0} °C · {m.BoardPowerW:0} W · {m.ClockMhz} MHz";
-            StressProgressText.Text = $"Running, {left:mm\:ss} left{metrics}";
+                metrics = $" · {m.TempC:0} °C · {Loc.Get("dashboard.hotspot")} {m.HotspotC:0} °C · {m.BoardPowerW:0} W · {m.ClockMhz} MHz";
+            StressProgressText.Text = Loc.Format("stress.running", left.ToString(@"mm\:ss")) + metrics;
             return;
         }
 
         _stressTimer.Stop();
         if (state == StressState.Passed && !StressResult.IsOpen)
-            ShowStressResult(InfoBarSeverity.Success, "Stress test passed", "No errors were detected with the current settings.");
+            ShowStressResult(InfoBarSeverity.Success, Loc.Get("stress.passed"), Loc.Get("stress.passed.message"));
         else if (state == StressState.Failed && !StressResult.IsOpen)
-            ShowStressResult(InfoBarSeverity.Error, "Stress test failed",
-                "The GPU was not stable. Lower the clock offset or raise the voltage (closer to 0) and test again.");
+            ShowStressResult(InfoBarSeverity.Error, Loc.Get("stress.failed"), Loc.Get("stress.failed.message"));
     }
 
     private void ShowStressResult(InfoBarSeverity severity, string title, string message)
@@ -125,7 +127,7 @@ public sealed partial class TuningPage : Page
     {
         if (!Gpu.IsReady)
         {
-            ShowStatus(InfoBarSeverity.Error, "No supported AMD GPU found", Gpu.StatusName(Gpu.InitStatus));
+            ShowStatus(InfoBarSeverity.Error, Loc.Get("common.no_gpu"), Gpu.StatusName(Gpu.InitStatus));
             IsEnabled = false;
             return;
         }
@@ -159,11 +161,11 @@ public sealed partial class TuningPage : Page
             var max = IntRange.From(g.MaxFreq);
             var volt = IntRange.From(g.Voltage);
             SetupSlider(MinClockSlider, gfxValid.HasFlag(GfxFlags.MinFreq), min, g.MinFreqValue,
-                min.Min < 0 ? "Minimum frequency offset" : "Minimum frequency", "MHz", g.MinFreqDefault, signed: min.Min < 0);
+                Loc.Get(min.Min < 0 ? "tuning.min_freq_offset" : "tuning.min_freq"), "MHz", g.MinFreqDefault, signed: min.Min < 0);
             SetupSlider(MaxClockSlider, gfxValid.HasFlag(GfxFlags.MaxFreq), max, g.MaxFreqValue,
-                max.Min < 0 ? "Maximum frequency offset" : "Maximum frequency", "MHz", g.MaxFreqDefault, signed: max.Min < 0);
+                Loc.Get(max.Min < 0 ? "tuning.max_freq_offset" : "tuning.max_freq"), "MHz", g.MaxFreqDefault, signed: max.Min < 0);
             SetupSlider(VoltageSlider, gfxValid.HasFlag(GfxFlags.Voltage), volt, g.VoltageValue,
-                volt.Min < 0 ? "Voltage offset (negative = undervolt)" : "Voltage", "mV", g.VoltageDefault, signed: volt.Min < 0);
+                Loc.Get(volt.Min < 0 ? "tuning.voltage_offset" : "tuning.voltage"), "mV", g.VoltageDefault, signed: volt.Min < 0);
         }
 
         // Power
@@ -172,7 +174,7 @@ public sealed partial class TuningPage : Page
         _powerSupported = powerRange is not null && power is not null;
         Show(PowerSlider, PowerUnsupported, _powerSupported);
         if (_powerSupported)
-            SetupSlider(PowerSlider, true, powerRange!.Value, power!.Value, "Power limit", "%", 0, signed: true);
+            SetupSlider(PowerSlider, true, powerRange!.Value, power!.Value, Loc.Get("tuning.power_limit"), "%", 0, signed: true);
 
         // Fans
         var fanRanges = Gpu.FanRanges();
@@ -239,7 +241,7 @@ public sealed partial class TuningPage : Page
         string value = l.Signed && v > 0 ? $"+{v}" : v.ToString();
         string text = $"{l.Label}: {value} {l.Unit}";
         if (l.Default != 0)
-            text += $"  (default {l.Default} {l.Unit})";
+            text += "  " + Loc.Format("tuning.default_value", l.Default, l.Unit);
         slider.Header = text;
     }
 
@@ -254,17 +256,17 @@ public sealed partial class TuningPage : Page
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            var label = new TextBlock { Text = $"Point {i + 1}", VerticalAlignment = VerticalAlignment.Center };
+            var label = new TextBlock { Text = Loc.Format("tuning.fan_point", i + 1), VerticalAlignment = VerticalAlignment.Center };
             var tempBox = new NumberBox
             {
-                Header = i == 0 ? "Temperature (°C)" : null,
+                Header = i == 0 ? Loc.Get("tuning.fan_temp") : null,
                 Minimum = temp.Min, Maximum = temp.Max, SmallChange = temp.Step,
                 Value = curve[i].TempC,
                 SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
             };
             var speedBox = new NumberBox
             {
-                Header = i == 0 ? "Fan speed (%)" : null,
+                Header = i == 0 ? Loc.Get("tuning.fan_speed") : null,
                 Minimum = speed.Min, Maximum = speed.Max, SmallChange = speed.Step,
                 Value = curve[i].SpeedPct,
                 SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
@@ -327,13 +329,13 @@ public sealed partial class TuningPage : Page
     {
         if (_gfx is { } g && g.Valid.HasFlag(GfxFlags.MinFreq | GfxFlags.MaxFreq)
             && g.MinFreq.Min >= 0 && g.MaxFreq.Min >= 0 && MinClockSlider.Value > MaxClockSlider.Value)
-            return "The minimum frequency must not be higher than the maximum frequency.";
+            return Loc.Get("tuning.validate.min_max");
         for (int i = 1; i < _fanRows.Count; i++)
         {
             if (_fanRows[i].Temp.Value <= _fanRows[i - 1].Temp.Value)
-                return "Fan curve temperatures must increase from one point to the next.";
+                return Loc.Get("tuning.validate.fan_temp");
             if (_fanRows[i].Speed.Value < _fanRows[i - 1].Speed.Value)
-                return "Fan curve speeds must not decrease as temperature rises.";
+                return Loc.Get("tuning.validate.fan_speed");
         }
         return null;
     }
@@ -342,22 +344,22 @@ public sealed partial class TuningPage : Page
     {
         if (Validate() is { } problem)
         {
-            ShowStatus(InfoBarSeverity.Warning, "Check your settings", problem);
+            ShowStatus(InfoBarSeverity.Warning, Loc.Get("tuning.check_settings"), problem);
             return;
         }
         try
         {
             ProfileStore.Save(BuildProfile());
             Gpu.ApplyProfile(ProfileStore.ProfilePath);
-            ShowStatus(InfoBarSeverity.Success, "Profile applied", "");
+            ShowStatus(InfoBarSeverity.Success, Loc.Get("tuning.applied"), "");
         }
         catch (RedlineException ex)
         {
-            ShowStatus(InfoBarSeverity.Error, "Some settings were not applied", ex.Message);
+            ShowStatus(InfoBarSeverity.Error, Loc.Get("tuning.apply_failed"), ex.Message);
         }
         catch (IOException ex)
         {
-            ShowStatus(InfoBarSeverity.Error, "Could not save the profile", ex.Message);
+            ShowStatus(InfoBarSeverity.Error, Loc.Get("tuning.save_failed"), ex.Message);
         }
     }
 
@@ -372,10 +374,10 @@ public sealed partial class TuningPage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Reset tuning to stock?",
-            Content = "This restores the factory clocks, voltage, power limit and fan settings, and deletes your saved profile.",
-            PrimaryButtonText = "Reset",
-            CloseButtonText = "Cancel",
+            Title = Loc.Get("tuning.reset.title"),
+            Content = Loc.Get("tuning.reset.message"),
+            PrimaryButtonText = Loc.Get("tuning.reset.confirm"),
+            CloseButtonText = Loc.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
@@ -385,11 +387,11 @@ public sealed partial class TuningPage : Page
             Gpu.ResetTuning();
             ProfileStore.Delete();
             Load();
-            ShowStatus(InfoBarSeverity.Success, "Tuning reset to stock", "");
+            ShowStatus(InfoBarSeverity.Success, Loc.Get("tuning.reset.done"), "");
         }
         catch (Exception ex) when (ex is RedlineException or IOException)
         {
-            ShowStatus(InfoBarSeverity.Error, "Reset failed", ex.Message);
+            ShowStatus(InfoBarSeverity.Error, Loc.Get("tuning.reset.failed"), ex.Message);
         }
     }
 

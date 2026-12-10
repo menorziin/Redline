@@ -12,7 +12,9 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 # Static CRT so the binaries run without the VC++ redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+# Sources are UTF-8 (the service has Portuguese strings).
+add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
 
 include(cmake/FetchADLX.cmake)
 include(cmake/FetchDeps.cmake)

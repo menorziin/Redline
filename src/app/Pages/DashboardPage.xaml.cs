@@ -2,6 +2,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Redline.Localization;
 using Redline.Services;
 using static Redline.Native.RedlineNative;
 
@@ -23,13 +24,14 @@ public sealed partial class DashboardPage : Page
     {
         if (!Gpu.IsReady)
         {
-            GpuLine.Text = "No supported AMD GPU found";
-            ErrorBar.Message = $"Make sure the AMD display driver is installed. ({Gpu.StatusName(Gpu.InitStatus)})";
+            GpuLine.Text = Loc.Get("common.no_gpu");
+            ErrorBar.Message = Loc.Format("dashboard.driver_hint", Gpu.StatusName(Gpu.InitStatus));
             ErrorBar.IsOpen = true;
             return;
         }
         string vram = Gpu.VramTotalMb > 0 ? $" · {Gpu.VramTotalMb / 1024.0:0.#} GB" : "";
-        GpuLine.Text = $"{Gpu.Name}{vram} · Driver {Gpu.DriverVersion}";
+        string driver = string.IsNullOrEmpty(Gpu.SoftwareVersion) ? Gpu.DriverVersion : Gpu.SoftwareVersion;
+        GpuLine.Text = $"{Gpu.Name}{vram} · {Loc.Format("dashboard.driver", driver)}";
         await RefreshAsync();
         _timer.Start();
     }
@@ -53,22 +55,22 @@ public sealed partial class DashboardPage : Page
         Show(v, MetricFlags.VramClock, VramClockText, $"{v.VramClockMhz} MHz");
         Show(v, MetricFlags.Hotspot, HotspotText, $"{v.HotspotC:0} °C");
         Show(v, MetricFlags.MemTemp, MemTempText, $"{v.MemTempC:0} °C");
-        Show(v, MetricFlags.Fan, FanText, v.FanRpm == 0 ? "Stopped" : $"{v.FanRpm} RPM");
+        Show(v, MetricFlags.Fan, FanText, v.FanRpm == 0 ? Loc.Get("dashboard.fan_stopped") : $"{v.FanRpm} RPM");
         string total = Gpu.VramTotalMb > 0 ? $" / {Gpu.VramTotalMb} MB" : " MB";
         Show(v, MetricFlags.Vram, VramText, $"{v.VramUsedMb}{total}");
         Show(v, MetricFlags.Voltage, VoltageText, $"{v.VoltageMv} mV");
 
         TuningText.Text = Gpu.CurrentPreset() switch
         {
-            Preset.PowerSaver => "Power Saver",
-            Preset.Quiet => "Quiet",
-            Preset.Balanced => "Default",
-            Preset.Turbo => "Turbo",
-            Preset.Rage => "Rage",
-            _ => "Custom",
+            Preset.PowerSaver => Loc.Get("preset.power_saver"),
+            Preset.Quiet => Loc.Get("preset.quiet"),
+            Preset.Balanced => Loc.Get("preset.default"),
+            Preset.Turbo => Loc.Get("preset.turbo"),
+            Preset.Rage => Loc.Get("preset.rage"),
+            _ => Loc.Get("preset.custom"),
         };
     }
 
     private static void Show(Metrics m, MetricFlags flag, TextBlock target, string text) =>
-        target.Text = m.Valid.HasFlag(flag) ? text : "n/a";
+        target.Text = m.Valid.HasFlag(flag) ? text : Loc.Get("common.na");
 }

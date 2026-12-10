@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Redline.Localization;
 using Redline.Pages;
 
 namespace Redline;
@@ -25,6 +26,11 @@ public sealed partial class MainWindow : Window
             presenter.PreferredMinimumHeight = 520;
         }
 
+        Nav.Loaded += (_, _) =>
+        {
+            if (Nav.SettingsItem is NavigationViewItem settings)
+                settings.Content = Loc.Get("nav.settings");
+        };
         ContentFrame.Navigate(typeof(DashboardPage));
     }
 

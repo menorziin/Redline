@@ -32,6 +32,7 @@ public static class Gpu
     public static int Index { get; private set; }
     public static string Name { get; private set; } = "";
     public static string DriverVersion { get; private set; } = "";
+    public static string SoftwareVersion { get; private set; } = "";
     public static int VramTotalMb { get; private set; }
 
     public static bool Initialize()
@@ -64,6 +65,7 @@ public static class Gpu
             Index = 0;
             Name = ReadString((b, l) => rl_gpu_name(Index, b, l));
             DriverVersion = ReadString((b, l) => rl_gpu_driver_version(Index, b, l));
+            SoftwareVersion = ReadString((b, l) => rl_gpu_software_version(Index, b, l));
             if (rl_gpu_vram_total(Index, out int vram) == RL_OK)
                 VramTotalMb = vram;
             IsReady = true;

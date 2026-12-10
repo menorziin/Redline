@@ -2,7 +2,8 @@
 <Page
     x:Class="Redline.Pages.TuningPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:Redline.Localization">
 
     <Grid>
         <Grid.RowDefinitions>
@@ -13,26 +14,24 @@
         <ScrollViewer>
             <StackPanel Padding="32,24" Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
                 <StackPanel Spacing="2">
-                    <TextBlock Text="Tuning" Style="{StaticResource TitleTextBlockStyle}" />
-                    <TextBlock Text="Clocks, voltage, power and fans. Changes are saved to your profile and kept applied by the Redline service."
-                               Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="{l:Str Key=tuning.title}" Style="{StaticResource TitleTextBlockStyle}" />
+                    <TextBlock Text="{l:Str Key=tuning.subtitle}" Style="{StaticResource SecondaryBodyStyle}" />
                 </StackPanel>
 
                 <InfoBar x:Name="WarningBar" Severity="Warning" IsOpen="True" IsClosable="True"
-                         Title="Use at your own risk"
-                         Message="Overclocking and undervolting can make your system unstable. If Windows does not finish starting after applying a profile, Redline leaves your GPU at stock settings on the next start." />
+                         Title="{l:Str Key=tuning.warning.title}"
+                         Message="{l:Str Key=tuning.warning.message}" />
                 <InfoBar x:Name="StatusBar" IsClosable="True" />
 
                 <!-- Mode -->
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="Mode" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{l:Str Key=tuning.mode}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <RadioButtons x:Name="ModeRadio" MaxColumns="2" SelectionChanged="ModeRadio_SelectionChanged">
-                            <x:String>Preset</x:String>
-                            <x:String>Custom</x:String>
+                            <RadioButton Content="{l:Str Key=tuning.mode.preset}" />
+                            <RadioButton Content="{l:Str Key=tuning.mode.custom}" />
                         </RadioButtons>
-                        <ComboBox x:Name="PresetBox" Header="Preset" MinWidth="240" />
+                        <ComboBox x:Name="PresetBox" Header="{l:Str Key=tuning.preset}" MinWidth="240" />
                     </StackPanel>
                 </Border>
 
@@ -40,13 +39,13 @@
                     <!-- GPU -->
                     <Border Style="{StaticResource CardBorderStyle}">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="GPU" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="GfxUnsupported" Text="Clock and voltage tuning is not supported on this GPU."
-                                       Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{l:Str Key=tuning.gpu}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="GfxUnsupported" Text="{l:Str Key=tuning.gpu.unsupported}"
+                                       Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
                             <StackPanel x:Name="GfxPanel" Spacing="8">
-                                <Slider x:Name="MinClockSlider" Header="Minimum frequency (MHz)" />
-                                <Slider x:Name="MaxClockSlider" Header="Maximum frequency (MHz)" />
-                                <Slider x:Name="VoltageSlider" Header="Voltage (mV)" />
+                                <Slider x:Name="MinClockSlider" />
+                                <Slider x:Name="MaxClockSlider" />
+                                <Slider x:Name="VoltageSlider" />
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -54,24 +53,24 @@
                     <!-- Power -->
                     <Border Style="{StaticResource CardBorderStyle}">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="Power" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="PowerUnsupported" Text="Power tuning is not supported on this GPU."
-                                       Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <Slider x:Name="PowerSlider" Header="Power limit (%)" />
+                            <TextBlock Text="{l:Str Key=tuning.power}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="PowerUnsupported" Text="{l:Str Key=tuning.power.unsupported}"
+                                       Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
+                            <Slider x:Name="PowerSlider" />
                         </StackPanel>
                     </Border>
 
                     <!-- Fans -->
                     <Border Style="{StaticResource CardBorderStyle}">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="Fans" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="FanUnsupported" Text="Fan tuning is not supported on this GPU."
-                                       Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{l:Str Key=tuning.fans}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="FanUnsupported" Text="{l:Str Key=tuning.fans.unsupported}"
+                                       Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
                             <StackPanel x:Name="FanPanel" Spacing="12">
-                                <ToggleSwitch x:Name="ZeroRpmSwitch" Header="Zero RPM"
-                                              OffContent="Fans always spin" OnContent="Fans stop at low load" />
-                                <TextBlock Text="Fan curve" Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ToggleSwitch x:Name="ZeroRpmSwitch" Header="{l:Str Key=tuning.zero_rpm}"
+                                              OffContent="{l:Str Key=tuning.zero_rpm.off}"
+                                              OnContent="{l:Str Key=tuning.zero_rpm.on}" />
+                                <TextBlock Text="{l:Str Key=tuning.fan_curve}" Style="{StaticResource SecondaryCaptionStyle}" />
                                 <StackPanel x:Name="FanCurvePanel" Spacing="8" />
                             </StackPanel>
                         </StackPanel>
@@ -81,18 +80,11 @@
                 <!-- Stress test -->
                 <Border x:Name="StressCard" Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="Stability test" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="Runs the stress test built into the AMD driver to check that your current settings are stable. Apply your changes first. Once started, the test cannot be stopped and runs for the whole duration." />
+                        <TextBlock Text="{l:Str Key=stress.title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{l:Str Key=stress.desc}" Style="{StaticResource SecondaryBodyStyle}" />
                         <StackPanel Orientation="Horizontal" Spacing="12">
-                            <ComboBox x:Name="StressDuration" Header="Duration" MinWidth="160" SelectedIndex="2">
-                                <x:String>1 minute</x:String>
-                                <x:String>5 minutes</x:String>
-                                <x:String>10 minutes</x:String>
-                                <x:String>20 minutes</x:String>
-                                <x:String>30 minutes</x:String>
-                            </ComboBox>
-                            <Button x:Name="StressButton" Content="Run stress test" VerticalAlignment="Bottom"
+                            <ComboBox x:Name="StressDuration" Header="{l:Str Key=stress.duration}" MinWidth="160" />
+                            <Button x:Name="StressButton" Content="{l:Str Key=stress.run}" VerticalAlignment="Bottom"
                                     Click="Stress_Click" />
                         </StackPanel>
                         <StackPanel x:Name="StressProgressPanel" Spacing="6" Visibility="Collapsed">
@@ -105,7 +97,7 @@
 
                 <!-- Startup -->
                 <Border Style="{StaticResource CardBorderStyle}">
-                    <ToggleSwitch x:Name="ApplyOnStartupSwitch" Header="Apply this profile when Windows starts" />
+                    <ToggleSwitch x:Name="ApplyOnStartupSwitch" Header="{l:Str Key=tuning.apply_on_startup}" />
                 </Border>
             </StackPanel>
         </ScrollViewer>
@@ -115,9 +107,9 @@
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 Background="{ThemeResource LayerFillColorDefaultBrush}">
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                <Button Content="Reset to stock" Click="Reset_Click" />
-                <Button Content="Discard changes" Click="Discard_Click" />
-                <Button Content="Apply" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" MinWidth="120" />
+                <Button Content="{l:Str Key=tuning.reset}" Click="Reset_Click" />
+                <Button Content="{l:Str Key=tuning.discard}" Click="Discard_Click" />
+                <Button Content="{l:Str Key=tuning.apply}" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" MinWidth="120" />
             </StackPanel>
         </Border>
     </Grid>
