@@ -7,7 +7,7 @@ public static class RedlineNative
 {
     private const string Dll = "redline_core.dll";
 
-    public const int ApiVersion = 1;
+    public const int ApiVersion = 2;
 
     public const int RL_OK = 0;
     public const int RL_E_NOT_INITIALIZED = -1;
@@ -65,6 +65,30 @@ public static class RedlineNative
         Rage = 4,
     }
 
+    public enum Feature
+    {
+        AntiLag = 0,
+        Chill = 1,
+        Boost = 2,
+        ImageSharpening = 3,
+        EnhancedSync = 4,
+        Frtc = 5,
+        Rsr = 6,
+        Afmf = 7,
+        FsrMlUpscaling = 8,
+        FsrMlFrameGen = 9,
+    }
+
+    public enum Param
+    {
+        ChillMinFps = 0,
+        ChillMaxFps = 1,
+        BoostMinRes = 2,
+        Sharpness = 3,
+        FrtcFps = 4,
+        RsrSharpness = 5,
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct FanPoint
     {
@@ -83,6 +107,11 @@ public static class RedlineNative
     [DllImport(Dll)] public static extern int rl_gpu_vram_total(int gpu, out int mb);
 
     [DllImport(Dll)] public static extern int rl_metrics_get(int gpu, out Metrics metrics);
+
+    [DllImport(Dll)] public static extern int rl_feature_get(int gpu, Feature feature, out int supported, out int enabled);
+    [DllImport(Dll)] public static extern int rl_feature_set(int gpu, Feature feature, int enabled);
+    [DllImport(Dll)] public static extern int rl_param_get(int gpu, Param param, out Range range, out int value);
+    [DllImport(Dll)] public static extern int rl_param_set(int gpu, Param param, int value);
 
     [DllImport(Dll)] public static extern int rl_preset_supported(int gpu, Preset preset, out int supported);
     [DllImport(Dll)] public static extern int rl_preset_get(int gpu, out Preset preset);

@@ -36,6 +36,11 @@
                         <FontIcon Glyph="&#xE9D9;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Graphics" Tag="graphics">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7FC;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Tuning" Tag="tuning">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE945;" />

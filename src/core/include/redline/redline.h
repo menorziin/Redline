@@ -21,7 +21,7 @@ extern "C" {
 #define RL_API __declspec(dllimport)
 #endif
 
-#define RL_API_VERSION 1
+#define RL_API_VERSION 2
 
 typedef int32_t rl_status;
 
@@ -84,6 +84,32 @@ typedef struct rl_fan_point {
     int32_t speed_pct;
 } rl_fan_point;
 
+/* Global graphics features (Adrenalin's Graphics tab). */
+typedef enum rl_feature {
+    RL_FEATURE_ANTI_LAG = 0,
+    RL_FEATURE_CHILL = 1,
+    RL_FEATURE_BOOST = 2,
+    RL_FEATURE_IMAGE_SHARPENING = 3,
+    RL_FEATURE_ENHANCED_SYNC = 4,
+    RL_FEATURE_FRTC = 5,
+    RL_FEATURE_RSR = 6,
+    RL_FEATURE_AFMF = 7,
+    RL_FEATURE_FSR_ML_UPSCALING = 8, /* driver upgrade of FSR 3.1+ to ML upscaling */
+    RL_FEATURE_FSR_ML_FRAMEGEN = 9,  /* driver upgrade of FSR 3.1.4+ to ML frame generation */
+    RL_FEATURE_COUNT
+} rl_feature;
+
+/* Numeric settings that belong to a feature. */
+typedef enum rl_param {
+    RL_PARAM_CHILL_MIN_FPS = 0,
+    RL_PARAM_CHILL_MAX_FPS = 1,
+    RL_PARAM_BOOST_MIN_RES = 2,  /* percent of the output resolution */
+    RL_PARAM_SHARPNESS = 3,      /* Image Sharpening */
+    RL_PARAM_FRTC_FPS = 4,
+    RL_PARAM_RSR_SHARPNESS = 5,
+    RL_PARAM_COUNT
+} rl_param;
+
 /* Lifetime */
 RL_API int32_t rl_api_version(void);
 RL_API rl_status rl_init(void);
@@ -99,6 +125,12 @@ RL_API rl_status rl_gpu_vram_total(int32_t gpu, int32_t* mb);
 
 /* Live metrics */
 RL_API rl_status rl_metrics_get(int32_t gpu, rl_metrics* out);
+
+/* Graphics features. Settings are stored by the driver and persist. */
+RL_API rl_status rl_feature_get(int32_t gpu, rl_feature feature, int32_t* supported, int32_t* enabled);
+RL_API rl_status rl_feature_set(int32_t gpu, rl_feature feature, int32_t enabled);
+RL_API rl_status rl_param_get(int32_t gpu, rl_param param, rl_range* range, int32_t* value);
+RL_API rl_status rl_param_set(int32_t gpu, rl_param param, int32_t value);
 
 /* Tuning: presets */
 RL_API rl_status rl_preset_supported(int32_t gpu, rl_preset preset, int32_t* supported);

@@ -34,6 +34,7 @@ public sealed partial class MainWindow : Window
             ? typeof(SettingsPage)
             : (args.SelectedItemContainer?.Tag as string) switch
             {
+                "graphics" => typeof(GraphicsPage),
                 "tuning" => typeof(TuningPage),
                 _ => typeof(DashboardPage),
             };

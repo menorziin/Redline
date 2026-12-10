@@ -136,6 +136,16 @@ Rules for the app:
 | AMD Chat, AI Bundle, Link | — | Out | Not GPU control |
 | Bug report tool | — | Out | Link to AMD's tool instead |
 
+## Driver-only results
+
+First `redline-probe` run on a driver-only install (RX 9060 XT, driver 26.11.2, December 2026):
+
+- ADLX initializes normally. Every tuning feature reports as supported (presets, auto tuning, manual GFX/VRAM/fan/power).
+- Anti-Lag, Chill, Boost, Image Sharpening, Enhanced Sync, FRTC, AFMF and both FSR ML upgrade toggles report as supported.
+- Radeon Super Resolution fails with `ADLX_FAIL`. It is not yet clear whether that comes from the missing AMD Software or from the driver on RDNA 4.
+- Integer scaling reports as not supported, which is expected while GPU scaling is off.
+- `AMDSoftwareVersion` still returns the package version (26.11.2), so the field cannot be used to tell whether AMD Software is installed.
+
 ## Driver-only caveats to verify with `redline-probe`
 
 - Whether the ML FSR upscaling/FG upgrades work with no AMD Software process running.

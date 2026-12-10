@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "adlx_session.h"
+#include "core_state.h"
 #include "profile.h"
 #include "system_report.h"
 #include "SDK/Include/IGPUManualFanTuning.h"
@@ -22,33 +23,11 @@ using namespace adlx;
 
 namespace {
 
-struct State {
-    std::unique_ptr<redline::AdlxSession> session;
-    std::vector<IADLXGPUPtr> gpus;
-    IADLXGPUTuningServicesPtr tuning;
-    IADLXPerformanceMonitoringServicesPtr perf;
-};
+using redline::fromAdlx;
+using redline::gpuAt;
+using redline::State;
 
-State* g_state = nullptr;
-
-rl_status fromAdlx(ADLX_RESULT res)
-{
-    if (ADLX_SUCCEEDED(res))
-        return RL_OK;
-    if (res == ADLX_NOT_SUPPORTED)
-        return RL_E_NOT_SUPPORTED;
-    return static_cast<rl_status>(res);
-}
-
-rl_status gpuAt(int32_t index, IADLXGPUPtr& out)
-{
-    if (!g_state)
-        return RL_E_NOT_INITIALIZED;
-    if (index < 0 || index >= static_cast<int32_t>(g_state->gpus.size()))
-        return RL_E_BAD_GPU;
-    out = g_state->gpus[index];
-    return RL_OK;
-}
+State*& g_state = redline::stateRef();
 
 rl_status copyString(const char* src, char* buf, int32_t len)
 {
@@ -154,6 +133,7 @@ RL_API rl_status rl_init(void)
     }
     sys->GetGPUTuningServices(&state->tuning);
     sys->GetPerformanceMonitoringServices(&state->perf);
+    sys->Get3DSettingsServices(&state->graphics);
 
     g_state = state.release();
     return RL_OK;
@@ -167,6 +147,7 @@ RL_API void rl_shutdown(void)
     g_state->gpus.clear();
     g_state->tuning = nullptr;
     g_state->perf = nullptr;
+    g_state->graphics = nullptr;
     delete g_state;
     g_state = nullptr;
 }

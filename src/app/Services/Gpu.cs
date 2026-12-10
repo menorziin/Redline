@@ -17,6 +17,8 @@ public readonly record struct IntRange(int Min, int Max, int Step)
     public bool IsValid => Max > Min;
 }
 
+public readonly record struct FeatureState(bool Supported, bool Enabled, int Status);
+
 public readonly record struct GfxState(int MinMhz, int MaxMhz, int VoltageMv);
 
 public readonly record struct FanCurvePoint(int TempC, int SpeedPct);
@@ -98,6 +100,33 @@ public static class Gpu
         lock (Lock)
             return IsReady && rl_metrics_get(Index, out var m) == RL_OK ? m : null;
     }
+
+    public static FeatureState GetFeature(Feature feature)
+    {
+        lock (Lock)
+        {
+            if (!IsReady)
+                return new FeatureState(false, false, RL_E_NOT_INITIALIZED);
+            int st = rl_feature_get(Index, feature, out int s, out int e);
+            return new FeatureState(st == RL_OK && s != 0, st == RL_OK && e != 0, st);
+        }
+    }
+
+    public static void SetFeature(Feature feature, bool enabled) =>
+        Check(() => rl_feature_set(Index, feature, enabled ? 1 : 0), "Changing the setting");
+
+    public static (IntRange Range, int Value)? GetParam(Param param)
+    {
+        lock (Lock)
+        {
+            if (!IsReady || rl_param_get(Index, param, out var r, out int v) != RL_OK)
+                return null;
+            return (IntRange.From(r), v);
+        }
+    }
+
+    public static void SetParam(Param param, int value) =>
+        Check(() => rl_param_set(Index, param, value), "Changing the setting");
 
     public static bool IsPresetSupported(Preset preset)
     {

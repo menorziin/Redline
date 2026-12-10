@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Redline.Pages.GraphicsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer>
+        <StackPanel Padding="32,24" Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Graphics" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="Global settings for all games. They are stored by the driver and apply right away."
+                           Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <InfoBar x:Name="StatusBar" IsClosable="True" />
+
+            <!-- Filled from code: one card per feature, grouped in sections. -->
+            <StackPanel x:Name="Sections" Spacing="24" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>
