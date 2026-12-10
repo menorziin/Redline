@@ -64,12 +64,17 @@ public sealed partial class TuningPage : Page
         Show(GfxPanel, GfxUnsupported, _gfxSupported);
         if (_gfx is { } g)
         {
-            SetupSlider(MinClockSlider, gfxValid.HasFlag(GfxFlags.MinFreq), IntRange.From(g.MinFreq),
-                g.MinFreqValue, "Minimum frequency", "MHz", g.MinFreqDefault);
-            SetupSlider(MaxClockSlider, gfxValid.HasFlag(GfxFlags.MaxFreq), IntRange.From(g.MaxFreq),
-                g.MaxFreqValue, "Maximum frequency", "MHz", g.MaxFreqDefault);
-            SetupSlider(VoltageSlider, gfxValid.HasFlag(GfxFlags.Voltage), IntRange.From(g.Voltage),
-                g.VoltageValue, "Voltage", "mV", g.VoltageDefault);
+            // Newer GPUs (RDNA 3/4) expose offsets instead of absolute
+            // values: a range that goes below zero is an offset.
+            var min = IntRange.From(g.MinFreq);
+            var max = IntRange.From(g.MaxFreq);
+            var volt = IntRange.From(g.Voltage);
+            SetupSlider(MinClockSlider, gfxValid.HasFlag(GfxFlags.MinFreq), min, g.MinFreqValue,
+                min.Min < 0 ? "Minimum frequency offset" : "Minimum frequency", "MHz", g.MinFreqDefault, signed: min.Min < 0);
+            SetupSlider(MaxClockSlider, gfxValid.HasFlag(GfxFlags.MaxFreq), max, g.MaxFreqValue,
+                max.Min < 0 ? "Maximum frequency offset" : "Maximum frequency", "MHz", g.MaxFreqDefault, signed: max.Min < 0);
+            SetupSlider(VoltageSlider, gfxValid.HasFlag(GfxFlags.Voltage), volt, g.VoltageValue,
+                volt.Min < 0 ? "Voltage offset (negative = undervolt)" : "Voltage", "mV", g.VoltageDefault, signed: volt.Min < 0);
         }
 
         // Power
@@ -232,7 +237,7 @@ public sealed partial class TuningPage : Page
     private string? Validate()
     {
         if (_gfx is { } g && g.Valid.HasFlag(GfxFlags.MinFreq | GfxFlags.MaxFreq)
-            && MinClockSlider.Value > MaxClockSlider.Value)
+            && g.MinFreq.Min >= 0 && g.MaxFreq.Min >= 0 && MinClockSlider.Value > MaxClockSlider.Value)
             return "The minimum frequency must not be higher than the maximum frequency.";
         for (int i = 1; i < _fanRows.Count; i++)
         {

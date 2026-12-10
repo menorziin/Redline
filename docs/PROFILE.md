@@ -31,6 +31,7 @@ Rules:
 - `preset` is one of `power_saver`, `quiet`, `balanced`, `turbo` or `rage`. Presets and manual tuning are mutually exclusive in the driver, so a profile with a preset applies only the preset.
 - `fan.curve` must have exactly as many points as the driver reports (usually 5).
 - `power_limit` is the percentage offset shown by the driver, not watts.
+- `gfx` values are written exactly as the driver takes them. On older GPUs they are absolute clocks and voltage. On RDNA 3/4 the driver exposes offsets instead: on the RX 9060 XT, `max_mhz` is a −500 to +1000 MHz offset, `voltage_mv` a −200 to 0 mV offset, and there is no minimum clock. Each field is optional.
 
 ## Crash guard
 
