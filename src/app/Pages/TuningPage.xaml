@@ -31,7 +31,8 @@
                             <RadioButton Content="{l:Str Key=tuning.mode.preset}" />
                             <RadioButton Content="{l:Str Key=tuning.mode.custom}" />
                         </RadioButtons>
-                        <ComboBox x:Name="PresetBox" Header="{l:Str Key=tuning.preset}" MinWidth="240" />
+                        <ComboBox x:Name="PresetBox" Header="{l:Str Key=tuning.preset}" MinWidth="240"
+                                  SelectionChanged="AnyChange" />
                     </StackPanel>
                 </Border>
 
@@ -67,7 +68,7 @@
                             <TextBlock x:Name="FanUnsupported" Text="{l:Str Key=tuning.fans.unsupported}"
                                        Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
                             <StackPanel x:Name="FanPanel" Spacing="12">
-                                <ToggleSwitch x:Name="ZeroRpmSwitch" Header="{l:Str Key=tuning.zero_rpm}"
+                                <ToggleSwitch x:Name="ZeroRpmSwitch" Header="{l:Str Key=tuning.zero_rpm}" Toggled="AnyChange"
                                               OffContent="{l:Str Key=tuning.zero_rpm.off}"
                                               OnContent="{l:Str Key=tuning.zero_rpm.on}" />
                                 <ToggleSwitch x:Name="FanCurveSwitch" Header="{l:Str Key=tuning.fan_custom}"
@@ -103,7 +104,7 @@
 
                 <!-- Startup -->
                 <Border Style="{StaticResource CardBorderStyle}">
-                    <ToggleSwitch x:Name="ApplyOnStartupSwitch" Header="{l:Str Key=tuning.apply_on_startup}" />
+                    <ToggleSwitch x:Name="ApplyOnStartupSwitch" Header="{l:Str Key=tuning.apply_on_startup}" Toggled="AnyChange" />
                 </Border>
             </StackPanel>
         </ScrollViewer>
@@ -114,8 +115,9 @@
                 Background="{ThemeResource LayerFillColorDefaultBrush}">
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <Button Content="{l:Str Key=tuning.reset}" Click="Reset_Click" />
-                <Button Content="{l:Str Key=tuning.discard}" Click="Discard_Click" />
-                <Button Content="{l:Str Key=tuning.apply}" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" MinWidth="120" />
+                <Button x:Name="DiscardButton" Content="{l:Str Key=tuning.discard}" Click="Discard_Click" IsEnabled="False" />
+                <Button x:Name="ApplyButton" Content="{l:Str Key=tuning.apply}" Style="{StaticResource AccentButtonStyle}"
+                        Click="Apply_Click" MinWidth="120" IsEnabled="False" />
             </StackPanel>
         </Border>
     </Grid>

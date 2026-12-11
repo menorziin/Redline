@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -124,7 +125,47 @@ public sealed partial class TuningPage : Page
         StressResult.IsOpen = true;
     }
 
+    // Pending-changes tracking: the profile the controls describe is
+    // compared with the one last loaded or applied.
+    private string? _baseline;
+    private bool _loading;
+
+    private string Snapshot() => JsonSerializer.Serialize(BuildProfile(), ProfileJsonContext.Default.Profile);
+
+    private void AnyChange(object sender, object e) => UpdateDirty();
+
+    private void UpdateDirty()
+    {
+        if (_loading || _baseline is null)
+            return;
+        bool dirty = Snapshot() != _baseline;
+        ApplyButton.IsEnabled = dirty;
+        DiscardButton.IsEnabled = dirty;
+    }
+
+    private void ResetBaseline()
+    {
+        _baseline = Snapshot();
+        ApplyButton.IsEnabled = false;
+        DiscardButton.IsEnabled = false;
+    }
+
     private void Load()
+    {
+        _loading = true;
+        try
+        {
+            LoadControls();
+        }
+        finally
+        {
+            _loading = false;
+        }
+        if (Gpu.IsReady)
+            ResetBaseline();
+    }
+
+    private void LoadControls()
     {
         if (!Gpu.IsReady)
         {
@@ -236,6 +277,7 @@ public sealed partial class TuningPage : Page
     {
         if (sender is Slider slider)
             UpdateHeader(slider);
+        UpdateDirty();
     }
 
     private static void UpdateHeader(Slider slider)
@@ -283,11 +325,17 @@ public sealed partial class TuningPage : Page
             row.Children.Add(tempBox);
             row.Children.Add(speedBox);
             FanCurvePanel.Children.Add(row);
+            tempBox.ValueChanged += (_, _) => UpdateDirty();
+            speedBox.ValueChanged += (_, _) => UpdateDirty();
             _fanRows.Add((tempBox, speedBox));
         }
     }
 
-    private void FanCurveSwitch_Toggled(object sender, RoutedEventArgs e) => UpdateFanCurveArea();
+    private void FanCurveSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        UpdateFanCurveArea();
+        UpdateDirty();
+    }
 
     private void UpdateFanCurveArea()
     {
@@ -295,7 +343,11 @@ public sealed partial class TuningPage : Page
         FanCurveArea.IsHitTestVisible = FanCurveSwitch.IsOn;
     }
 
-    private void ModeRadio_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateMode();
+    private void ModeRadio_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateMode();
+        UpdateDirty();
+    }
 
     private void UpdateMode()
     {
@@ -379,6 +431,7 @@ public sealed partial class TuningPage : Page
         {
             ProfileStore.Save(BuildProfile());
             Gpu.ApplyProfile(ProfileStore.ProfilePath);
+            ResetBaseline();
             ShowStatus(InfoBarSeverity.Success, Loc.Get("tuning.applied"), "");
         }
         catch (RedlineException ex)
