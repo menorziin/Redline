@@ -64,7 +64,7 @@ public sealed partial class GraphicsPage : Page
 
     private readonly List<Row> _rows = [];
     private readonly DispatcherQueueTimer _paramTimer;
-    private readonly HashSet<Slider> _dirtySliders = [];
+    private readonly HashSet<FrameworkElement> _dirtyParams = [];
     private bool _updating;
 
     public GraphicsPage()
@@ -269,21 +269,15 @@ public sealed partial class GraphicsPage : Page
         }
     }
 
-    // A number box commits when the user presses Enter, leaves the box or
-    // uses the spin buttons, so it is applied right away.
+    // Holding a spin button or an arrow key fires a change every ~50 ms;
+    // like the sliders, wait for it to settle and write the last value only.
     private void NumberBox_ValueChanged(NumberBox box, NumberBoxValueChangedEventArgs e)
     {
-        if (_updating || box.Tag is not ParamInfo info || double.IsNaN(box.Value))
+        if (_updating || box.Tag is not ParamInfo || double.IsNaN(box.Value))
             return;
-        try
-        {
-            Gpu.SetParam(info.Param, (int)Math.Round(box.Value));
-            StatusBar.IsOpen = false;
-        }
-        catch (RedlineException ex)
-        {
-            ShowStatus(InfoBarSeverity.Error, Loc.Format("graphics.change_failed", info.Label), ex.Message);
-        }
+        _dirtyParams.Add(box);
+        _paramTimer.Stop();
+        _paramTimer.Start();
     }
 
     private void OnToggled(Row row)
@@ -312,27 +306,34 @@ public sealed partial class GraphicsPage : Page
             slider.Header = $"{info.Label}: {(int)slider.Value} {info.Unit}";
         if (_updating)
             return;
-        _dirtySliders.Add(slider);
+        _dirtyParams.Add(slider);
         _paramTimer.Stop();
         _paramTimer.Start();
     }
 
     private void CommitParams()
     {
-        foreach (var slider in _dirtySliders)
+        foreach (var control in _dirtyParams)
         {
-            if (slider.Tag is not ParamInfo info)
+            (ParamInfo? info, double value) = control switch
+            {
+                Slider s => (s.Tag as ParamInfo, s.Value),
+                NumberBox b => (b.Tag as ParamInfo, b.Value),
+                _ => (null, double.NaN),
+            };
+            if (info is null || double.IsNaN(value))
                 continue;
             try
             {
-                Gpu.SetParam(info.Param, (int)slider.Value);
+                Gpu.SetParam(info.Param, (int)Math.Round(value));
+                StatusBar.IsOpen = false;
             }
             catch (RedlineException ex)
             {
                 ShowStatus(InfoBarSeverity.Error, Loc.Format("graphics.change_failed", info.Label), ex.Message);
             }
         }
-        _dirtySliders.Clear();
+        _dirtyParams.Clear();
     }
 
     private void ShowStatus(InfoBarSeverity severity, string title, string message)
