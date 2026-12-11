@@ -7,6 +7,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 
+#include <chrono>
 #include <cwchar>
 #include <cstdio>
 #include <filesystem>
@@ -258,6 +259,10 @@ void watchTick()
         return;
     std::error_code ec;
     const auto profileTime = fs::last_write_time(g_app.profilePath, ec);
+    // The app just wrote the profile and is applying it (which starts
+    // with a factory reset): leave it alone instead of racing it.
+    if (!ec && fs::file_time_type::clock::now() - profileTime < std::chrono::seconds(10))
+        return;
     if (profileTime != g_app.streakProfileTime) {
         g_app.streakProfileTime = profileTime;
         g_app.reapplyStreak = 0;
@@ -313,10 +318,15 @@ void onCommand(UINT id)
         else
             notify(L"Redline", tr(S_APPLY_FAILED), NIIF_ERROR);
         break;
-    case ID_RESET:
+    case ID_RESET: {
+        // Same as the app's reset: drop the profile too, or the watch
+        // timer would put it back a few seconds later.
+        std::error_code ec;
+        fs::remove(g_app.profilePath, ec);
         if (rl_tuning_reset(0) == RL_OK)
             notify(L"Redline", tr(S_RESET_DONE));
         break;
+    }
     case ID_AUTOSTART:
         setAutostart(!autostartEnabled());
         break;
@@ -354,6 +364,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             watchTick();
         } else if (wp == kStableTimer) {
             KillTimer(hwnd, kStableTimer);
+            std::error_code ec;
+            fs::remove(g_app.pendingPath, ec);
+        }
+        return 0;
+    case WM_ENDSESSION:
+        // A normal logoff or shutdown is not a crash: clear the guard so the
+        // profile is applied again at the next logon.
+        if (wp) {
             std::error_code ec;
             fs::remove(g_app.pendingPath, ec);
         }

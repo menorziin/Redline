@@ -529,10 +529,14 @@ RL_API rl_status rl_fan_curve_set(int32_t gpu, const rl_fan_point* points, int32
         s->SetFanSpeed(pt.speed_pct);
     }
 
+    // errorIndex points at the first invalid point; the call itself can
+    // still succeed, so both have to be checked.
     adlx_int errorIndex = -1;
     res = p->IsValidFanTuningStates(list, &errorIndex);
     if (ADLX_FAILED(res))
         return fromAdlx(res);
+    if (errorIndex >= 0)
+        return RL_E_INVALID_ARG;
     return fromAdlx(p->SetFanTuningStates(list));
 }
 

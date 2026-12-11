@@ -21,8 +21,9 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 - [x] Driver stress test
 - [ ] Auto OC/UV, VRAM tuning
 - [ ] Display options (FreeSync, VSR, GPU/integer scaling, color)
-- [ ] Graphics features (Anti-Lag, Chill, Boost, RIS, FRTC, RSR, AFMF)
-- [ ] FSR: driver ML upscaling / ML Frame Generation upgrade toggles
+- [x] Graphics features (Anti-Lag, Chill, Boost, RIS, FRTC, RSR, AFMF)
+- [x] FSR: driver ML upscaling / ML Frame Generation upgrade toggles
+- [x] English and Brazilian Portuguese, light and dark theme
 - [ ] FSR: scan installed games and update FSR DLLs (with backup)
 - [ ] Per-game profiles
 - [ ] Overlay
