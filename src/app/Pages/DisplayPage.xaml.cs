@@ -429,15 +429,12 @@ public sealed partial class DisplayPage : Page
     private async Task<bool> KeepChangesAsync()
     {
         const int seconds = 15;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = Loc.Get("display.keep.title"),
-            Content = Loc.Format("display.keep.message", seconds),
-            PrimaryButtonText = Loc.Get("display.keep.keep"),
-            CloseButtonText = Loc.Get("display.keep.revert"),
-            DefaultButton = ContentDialogButton.Close,
-        };
+        var dialog = Theme.Dialog(XamlRoot);
+        dialog.Title = Loc.Get("display.keep.title");
+        dialog.Content = Loc.Format("display.keep.message", seconds);
+        dialog.PrimaryButtonText = Loc.Get("display.keep.keep");
+        dialog.CloseButtonText = Loc.Get("display.keep.revert");
+        dialog.DefaultButton = ContentDialogButton.Close;
         int left = seconds;
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(1);

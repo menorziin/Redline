@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Windows.UI;
 
 namespace Redline.Services;
@@ -30,6 +31,22 @@ public static class Theme
             root.ActualThemeChanged += (_, _) => UpdateCaptionButtons(window);
             _hooked = window;
         }
+    }
+
+    // A ContentDialog opens in the popup layer, outside the window content,
+    // so it does not inherit the theme the user picked and renders in the
+    // system one: a light dialog with dark-theme buttons over a dark app.
+    // Every dialog goes through here to match the page that opened it.
+    public static ContentDialog Dialog(XamlRoot xamlRoot)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = xamlRoot,
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
+        };
+        if (xamlRoot.Content is FrameworkElement root)
+            dialog.RequestedTheme = root.ActualTheme;
+        return dialog;
     }
 
     private static void UpdateCaptionButtons(Window window)

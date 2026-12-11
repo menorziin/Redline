@@ -63,15 +63,12 @@ public sealed partial class TuningPage : Page
     private async void Stress_Click(object sender, RoutedEventArgs e)
     {
         int minutes = StressMinutes[Math.Max(StressDuration.SelectedIndex, 0)];
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = Loc.Get("stress.confirm.title"),
-            Content = Loc.Format("stress.confirm.message", minutes),
-            PrimaryButtonText = Loc.Get("stress.confirm.start"),
-            CloseButtonText = Loc.Get("common.cancel"),
-            DefaultButton = ContentDialogButton.Close,
-        };
+        var dialog = Theme.Dialog(XamlRoot);
+        dialog.Title = Loc.Get("stress.confirm.title");
+        dialog.Content = Loc.Format("stress.confirm.message", minutes);
+        dialog.PrimaryButtonText = Loc.Get("stress.confirm.start");
+        dialog.CloseButtonText = Loc.Get("common.cancel");
+        dialog.DefaultButton = ContentDialogButton.Close;
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
             return;
         try
@@ -539,15 +536,12 @@ public sealed partial class TuningPage : Page
 
     private async void Reset_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = Loc.Get("tuning.reset.title"),
-            Content = Loc.Get("tuning.reset.message"),
-            PrimaryButtonText = Loc.Get("tuning.reset.confirm"),
-            CloseButtonText = Loc.Get("common.cancel"),
-            DefaultButton = ContentDialogButton.Close,
-        };
+        var dialog = Theme.Dialog(XamlRoot);
+        dialog.Title = Loc.Get("tuning.reset.title");
+        dialog.Content = Loc.Get("tuning.reset.message");
+        dialog.PrimaryButtonText = Loc.Get("tuning.reset.confirm");
+        dialog.CloseButtonText = Loc.Get("common.cancel");
+        dialog.DefaultButton = ContentDialogButton.Close;
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
             return;
         try
