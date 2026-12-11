@@ -41,6 +41,7 @@ public sealed partial class MainWindow : Window
             : (args.SelectedItemContainer?.Tag as string) switch
             {
                 "graphics" => typeof(GraphicsPage),
+                "display" => typeof(DisplayPage),
                 "tuning" => typeof(TuningPage),
                 _ => typeof(DashboardPage),
             };

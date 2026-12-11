@@ -42,6 +42,11 @@
                         <FontIcon Glyph="&#xE7FC;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="{l:Str Key=nav.display}" Tag="display">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7F4;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="{l:Str Key=nav.tuning}" Tag="tuning">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE945;" />

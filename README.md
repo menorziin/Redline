@@ -20,7 +20,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 - [x] Presets, clocks/voltage, power limit, with re-apply on boot/driver reset and crash protection
 - [x] Driver stress test
 - [ ] Auto OC/UV, VRAM tuning
-- [ ] Display options (FreeSync, VSR, GPU/integer scaling, color)
+- [x] Display options (FreeSync, VSR, GPU/integer scaling, color depth, pixel format, custom color, HDCP)
 - [x] Graphics features (Anti-Lag, Chill, Boost, RIS, FRTC, RSR, AFMF)
 - [x] FSR: driver ML upscaling / ML Frame Generation upgrade toggles
 - [x] English and Brazilian Portuguese, light and dark theme
@@ -32,7 +32,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 
 | Component | What it is |
 |---|---|
-| `Redline.exe` | The app (WinUI 3, .NET 10). Monitoring, graphics, tuning and settings. English and Brazilian Portuguese, light and dark theme |
+| `Redline.exe` | The app (WinUI 3, .NET 10). Monitoring, graphics, display, tuning and settings. English and Brazilian Portuguese, light and dark theme |
 | `redline-service.exe` | Tray process that applies your profile at logon and reapplies it after driver resets |
 | `redline_core.dll` | Native core with a C API over ADLX, shared by the app and the service |
 | `redline-probe.exe` | Read-only capability report |

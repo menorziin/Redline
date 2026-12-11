@@ -98,10 +98,10 @@ Rules for the app:
 
 | Feature | Source | Priority | Notes |
 |---|---|---|---|
-| FreeSync on/off, FreeSync color accuracy | ADLX `IADLXDisplayFreeSync`, `GetFreeSyncColorAccuracy` | P0 | |
+| FreeSync on/off, FreeSync color accuracy | ADLX `IADLXDisplayFreeSync`, `GetFreeSyncColorAccuracy` | P0 | Done |
 | Virtual Super Resolution | ADLX `IADLXDisplayVSR` | P1 | |
 | GPU scaling, scaling mode, integer scaling | ADLX `IADLXDisplayGPUScaling`, `IADLXDisplayScalingMode`, `IADLXDisplayIntegerScaling` | P1 | |
-| Color depth, pixel format | ADLX `IADLXDisplayColorDepth`, `IADLXDisplayPixelFormat` | P1 | Warn when only 4:2:x formats are offered (bandwidth) |
+| Color depth, pixel format | ADLX `IADLXDisplayColorDepth`, `IADLXDisplayPixelFormat` | P1 | Done. Only values the display reports are offered, and changes revert after 15 s unless confirmed |
 | Custom color (brightness, contrast, saturation, hue, temperature) | ADLX `IADLXDisplayCustomColor` | P1 | Per-game color needs ADL app profiles |
 | Gamma, gamut, 3D LUT | ADLX `IADLXDisplayGamma`, `IADLXDisplayGamut`, `IADLXDisplay3DLUT` | P2 | Some calls fail with HDR on |
 | Custom resolutions | ADLX `IADLXDisplayCustomResolution` / ADL `CustomizedMode` | P2 | |

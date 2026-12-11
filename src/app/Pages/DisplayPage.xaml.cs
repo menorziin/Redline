@@ -1,0 +1,500 @@
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
+using Redline.Localization;
+using Redline.Services;
+using static Redline.Native.RedlineNative;
+
+namespace Redline.Pages;
+
+public sealed partial class DisplayPage : Page
+{
+    // Factory values for custom color, used by "restore colors" when they
+    // fall inside the range the display reports.
+    private static readonly Dictionary<DisplayColor, int> ColorDefaults = new()
+    {
+        [DisplayColor.Brightness] = 0,
+        [DisplayColor.Contrast] = 100,
+        [DisplayColor.Saturation] = 100,
+        [DisplayColor.Hue] = 0,
+        [DisplayColor.Temperature] = 6500,
+    };
+
+    private sealed class ToggleRow
+    {
+        public required DisplayToggle Toggle;
+        public required ToggleSwitch Switch;
+        public required TextBlock Status;
+        public FrameworkElement? Child;
+    }
+
+    private sealed class ChoiceRow
+    {
+        public required DisplayChoice Choice;
+        public required ComboBox Box;
+        public required Border Card;
+        public readonly List<int> Values = [];
+    }
+
+    private readonly List<ToggleRow> _toggles = [];
+    private readonly List<ChoiceRow> _choices = [];
+    private readonly List<(DisplayColor Color, Slider Slider)> _colors = [];
+    private Border? _colorCard;
+    private readonly DispatcherQueueTimer _colorTimer;
+    private readonly HashSet<Slider> _dirtyColors = [];
+    private int _display;
+    private bool _updating;
+
+    public DisplayPage()
+    {
+        InitializeComponent();
+        _colorTimer = DispatcherQueue.CreateTimer();
+        _colorTimer.Interval = TimeSpan.FromMilliseconds(300);
+        _colorTimer.IsRepeating = false;
+        _colorTimer.Tick += (_, _) => CommitColors();
+        Build();
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        if (!Gpu.IsReady)
+        {
+            ShowStatus(InfoBarSeverity.Error, Loc.Get("common.no_gpu"), Gpu.StatusName(Gpu.InitStatus));
+            Sections.Visibility = Visibility.Collapsed;
+            DisplayBox.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _updating = true;
+        DisplayBox.Items.Clear();
+        int count = Gpu.DisplayCount();
+        for (int i = 0; i < count; i++)
+            DisplayBox.Items.Add(Gpu.DisplayName(i) is { Length: > 0 } name ? name : Loc.Format("display.monitor_n", i + 1));
+        DisplayBox.Visibility = count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        _display = Math.Clamp(_display, 0, Math.Max(count - 1, 0));
+        DisplayBox.SelectedIndex = count > 0 ? _display : -1;
+        _updating = false;
+
+        if (count == 0)
+        {
+            ShowStatus(InfoBarSeverity.Warning, Loc.Get("display.none"), "");
+            Sections.Visibility = Visibility.Collapsed;
+            return;
+        }
+        RefreshAll();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        if (_colorTimer.IsRunning)
+        {
+            _colorTimer.Stop();
+            CommitColors();
+        }
+    }
+
+    private void DisplayBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || DisplayBox.SelectedIndex < 0)
+            return;
+        _display = DisplayBox.SelectedIndex;
+        StatusBar.IsOpen = false;
+        RefreshAll();
+    }
+
+    // ---- Building the page ----------------------------------------------
+
+    private void Build()
+    {
+        Sections.Children.Add(Section("display.section.sync",
+            ToggleCard(DisplayToggle.FreeSync, "freesync"),
+            ToggleCard(DisplayToggle.FreeSyncColorAccuracy, "freesync_color"),
+            ToggleCard(DisplayToggle.DynamicRefresh, "dynamic_refresh")));
+
+        var scalingMode = ChoiceBox(DisplayChoice.ScalingMode);
+        Sections.Children.Add(Section("display.section.scaling",
+            ToggleCard(DisplayToggle.GpuScaling, "gpu_scaling", scalingMode),
+            ToggleCard(DisplayToggle.IntegerScaling, "integer_scaling"),
+            ToggleCard(DisplayToggle.Vsr, "vsr")));
+
+        _colorCard = ColorCard();
+        Sections.Children.Add(Section("display.section.color",
+            ChoiceCard(DisplayChoice.ColorDepth, "color_depth"),
+            ChoiceCard(DisplayChoice.PixelFormat, "pixel_format"),
+            _colorCard));
+
+        Sections.Children.Add(Section("display.section.protection",
+            ToggleCard(DisplayToggle.Hdcp, "hdcp")));
+    }
+
+    private static StackPanel Section(string titleKey, params FrameworkElement[] cards)
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = Loc.Get(titleKey),
+            Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
+        });
+        foreach (var card in cards)
+            panel.Children.Add(card);
+        return panel;
+    }
+
+    private static Border Card(UIElement child) => new()
+    {
+        Style = (Style)Application.Current.Resources["CardBorderStyle"],
+        Child = child,
+    };
+
+    private static (StackPanel Text, TextBlock Status) Header(string key)
+    {
+        var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock
+        {
+            Text = Loc.Get($"display.{key}"),
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+        });
+        text.Children.Add(new TextBlock
+        {
+            Text = Loc.Get($"display.{key}.desc"),
+            Style = (Style)Application.Current.Resources["SecondaryCaptionStyle"],
+        });
+        var status = new TextBlock
+        {
+            Style = (Style)Application.Current.Resources["CautionCaptionStyle"],
+            Visibility = Visibility.Collapsed,
+        };
+        text.Children.Add(status);
+        return (text, status);
+    }
+
+    private static Grid TwoColumns(FrameworkElement left, FrameworkElement right)
+    {
+        var grid = new Grid { ColumnSpacing = 16 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(right, 1);
+        grid.Children.Add(left);
+        grid.Children.Add(right);
+        return grid;
+    }
+
+    private Border ToggleCard(DisplayToggle toggle, string key, FrameworkElement? child = null)
+    {
+        var (text, status) = Header(key);
+        var sw = new ToggleSwitch { OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(sw, Loc.Get($"display.{key}"));
+        var row = new ToggleRow { Toggle = toggle, Switch = sw, Status = status, Child = child };
+        sw.Toggled += (_, _) => OnToggled(row);
+        _toggles.Add(row);
+
+        var content = new StackPanel { Spacing = 8 };
+        content.Children.Add(TwoColumns(text, sw));
+        if (child is not null)
+            content.Children.Add(child);
+        return Card(content);
+    }
+
+    private ComboBox ChoiceBox(DisplayChoice choice)
+    {
+        var box = new ComboBox { MinWidth = 220, Header = Loc.Get("display.scaling_mode") };
+        var row = new ChoiceRow { Choice = choice, Box = box, Card = new Border() };
+        box.SelectionChanged += (_, _) => OnChoiceChanged(row);
+        _choices.Add(row);
+        return box;
+    }
+
+    private Border ChoiceCard(DisplayChoice choice, string key)
+    {
+        var (text, _) = Header(key);
+        var box = new ComboBox { MinWidth = 200, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(box, Loc.Get($"display.{key}"));
+        var card = Card(TwoColumns(text, box));
+        var row = new ChoiceRow { Choice = choice, Box = box, Card = card };
+        box.SelectionChanged += (_, _) => OnChoiceChanged(row);
+        _choices.Add(row);
+        return card;
+    }
+
+    private Border ColorCard()
+    {
+        var (text, _) = Header("custom_color");
+        var reset = new Button { Content = Loc.Get("display.custom_color.reset"), VerticalAlignment = VerticalAlignment.Center };
+        reset.Click += (_, _) => ResetColors();
+
+        var content = new StackPanel { Spacing = 4 };
+        content.Children.Add(TwoColumns(text, reset));
+        foreach (DisplayColor color in Enum.GetValues<DisplayColor>())
+        {
+            var slider = new Slider { Tag = color };
+            slider.ValueChanged += ColorSlider_ValueChanged;
+            content.Children.Add(slider);
+            _colors.Add((color, slider));
+        }
+        return Card(content);
+    }
+
+    // ---- Reading state ---------------------------------------------------
+
+    private void RefreshAll()
+    {
+        _updating = true;
+        try
+        {
+            if (Gpu.GetDisplayInfo(_display) is { } info)
+            {
+                string connector = ConnectorName(info.Connector);
+                DisplayLine.Text = $"{Gpu.DisplayName(_display)} · {info.Width}×{info.Height} · {info.RefreshHz:0.##} Hz"
+                    + (connector.Length > 0 ? $" · {connector}" : "");
+            }
+
+            foreach (var row in _toggles)
+                RefreshToggle(row);
+            foreach (var row in _choices)
+                RefreshChoice(row);
+            RefreshColors();
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+
+    private void RefreshToggle(ToggleRow row)
+    {
+        FeatureState state = Gpu.GetDisplayToggle(_display, row.Toggle);
+        row.Switch.IsEnabled = state.Supported;
+        row.Switch.IsOn = state.Enabled;
+        string? problem = state.Status switch
+        {
+            RL_OK when !state.Supported => Loc.Get("display.not_supported"),
+            RL_OK => null,
+            RL_E_NOT_SUPPORTED => Loc.Get("display.not_supported"),
+            _ => Loc.Format("graphics.unavailable", Gpu.StatusName(state.Status)),
+        };
+        row.Status.Text = problem ?? "";
+        row.Status.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
+        if (row.Child is not null)
+            row.Child.Visibility = state.Supported && state.Enabled ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RefreshChoice(ChoiceRow row)
+    {
+        var state = Gpu.GetDisplayChoice(_display, row.Choice);
+        row.Box.Items.Clear();
+        row.Values.Clear();
+        bool ok = state.Status == RL_OK && state.Available != 0;
+        if (row.Choice != DisplayChoice.ScalingMode)
+            row.Card.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
+        if (!ok)
+            return;
+        for (int v = 0; v < 32; v++)
+        {
+            if ((state.Available & (1u << v)) == 0)
+                continue;
+            row.Values.Add(v);
+            row.Box.Items.Add(ChoiceLabel(row.Choice, v));
+        }
+        row.Box.SelectedIndex = row.Values.IndexOf(state.Value);
+    }
+
+    private void RefreshColors()
+    {
+        bool any = false;
+        foreach (var (color, slider) in _colors)
+        {
+            if (Gpu.GetDisplayColor(_display, color) is not { } c)
+            {
+                slider.Visibility = Visibility.Collapsed;
+                continue;
+            }
+            any = true;
+            slider.Visibility = Visibility.Visible;
+            slider.Minimum = c.Range.Min;
+            slider.Maximum = c.Range.Max;
+            slider.StepFrequency = c.Range.Step;
+            slider.Value = Math.Clamp(c.Value, c.Range.Min, c.Range.Max);
+            UpdateColorHeader(slider);
+        }
+        if (_colorCard is not null)
+            _colorCard.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static string ChoiceLabel(DisplayChoice choice, int value) => choice switch
+    {
+        DisplayChoice.ScalingMode => Loc.Get(value switch
+        {
+            0 => "display.scaling.preserve",
+            1 => "display.scaling.full",
+            _ => "display.scaling.centered",
+        }),
+        // ADLX_COLOR_DEPTH: BPC_6 = 1 ... BPC_16 = 6, in steps of 2 bits.
+        DisplayChoice.ColorDepth => Loc.Format("display.bpc", 4 + 2 * value),
+        DisplayChoice.PixelFormat => Loc.Get(value switch
+        {
+            1 => "display.format.rgb_full",
+            2 => "display.format.ycbcr444",
+            3 => "display.format.ycbcr422",
+            4 => "display.format.rgb_limited",
+            5 => "display.format.ycbcr420",
+            _ => "common.na",
+        }),
+        _ => value.ToString(),
+    };
+
+    private static string ConnectorName(int connector) => connector switch
+    {
+        1 => "VGA",
+        2 or 3 => "DVI",
+        9 or 10 => "HDMI",
+        14 => "DisplayPort",
+        15 => "eDP",
+        17 => "USB-C",
+        _ => "",
+    };
+
+    // ---- Changing state --------------------------------------------------
+
+    private void OnToggled(ToggleRow row)
+    {
+        if (_updating)
+            return;
+        try
+        {
+            Gpu.SetDisplayToggle(_display, row.Toggle, row.Switch.IsOn);
+            StatusBar.IsOpen = false;
+        }
+        catch (RedlineException ex)
+        {
+            ShowStatus(InfoBarSeverity.Error, Loc.Get("display.change_failed"), ex.Message);
+        }
+        // GPU scaling gates integer scaling and the scaling mode, so reread
+        // everything after any change.
+        RefreshAll();
+    }
+
+    private async void OnChoiceChanged(ChoiceRow row)
+    {
+        if (_updating || row.Box.SelectedIndex < 0)
+            return;
+        int value = row.Values[row.Box.SelectedIndex];
+        int previous = Gpu.GetDisplayChoice(_display, row.Choice).Value;
+        if (value == previous)
+            return;
+        try
+        {
+            Gpu.SetDisplayChoice(_display, row.Choice, value);
+            StatusBar.IsOpen = false;
+            // A wrong color depth or pixel format can leave the screen
+            // black, so ask to keep it and go back on its own otherwise.
+            if (row.Choice != DisplayChoice.ScalingMode && !await KeepChangesAsync())
+                Gpu.SetDisplayChoice(_display, row.Choice, previous);
+        }
+        catch (RedlineException ex)
+        {
+            ShowStatus(InfoBarSeverity.Error, Loc.Get("display.change_failed"), ex.Message);
+        }
+        RefreshAll();
+    }
+
+    private async Task<bool> KeepChangesAsync()
+    {
+        const int seconds = 15;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = Loc.Get("display.keep.title"),
+            Content = Loc.Format("display.keep.message", seconds),
+            PrimaryButtonText = Loc.Get("display.keep.keep"),
+            CloseButtonText = Loc.Get("display.keep.revert"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        int left = seconds;
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(1);
+        timer.Tick += (_, _) =>
+        {
+            left--;
+            dialog.Content = Loc.Format("display.keep.message", left);
+            if (left <= 0)
+            {
+                timer.Stop();
+                dialog.Hide();
+            }
+        };
+        timer.Start();
+        var result = await dialog.ShowAsync();
+        timer.Stop();
+        return result == ContentDialogResult.Primary;
+    }
+
+    private void ColorSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (sender is not Slider slider)
+            return;
+        UpdateColorHeader(slider);
+        if (_updating)
+            return;
+        _dirtyColors.Add(slider);
+        _colorTimer.Stop();
+        _colorTimer.Start();
+    }
+
+    private static void UpdateColorHeader(Slider slider)
+    {
+        if (slider.Tag is not DisplayColor color)
+            return;
+        string unit = color == DisplayColor.Temperature ? " K" : "";
+        slider.Header = $"{Loc.Get($"display.color.{color.ToString().ToLowerInvariant()}")}: {(int)slider.Value}{unit}";
+    }
+
+    private void CommitColors()
+    {
+        foreach (var slider in _dirtyColors)
+        {
+            if (slider.Tag is not DisplayColor color)
+                continue;
+            try
+            {
+                Gpu.SetDisplayColor(_display, color, (int)slider.Value);
+            }
+            catch (RedlineException ex)
+            {
+                ShowStatus(InfoBarSeverity.Error, Loc.Get("display.change_failed"), ex.Message);
+            }
+        }
+        _dirtyColors.Clear();
+    }
+
+    private void ResetColors()
+    {
+        _colorTimer.Stop();
+        _dirtyColors.Clear();
+        foreach (var (color, slider) in _colors)
+        {
+            if (slider.Visibility != Visibility.Visible || !ColorDefaults.TryGetValue(color, out int value))
+                continue;
+            if (value < slider.Minimum || value > slider.Maximum)
+                continue;
+            try
+            {
+                Gpu.SetDisplayColor(_display, color, value);
+            }
+            catch (RedlineException ex)
+            {
+                ShowStatus(InfoBarSeverity.Error, Loc.Get("display.change_failed"), ex.Message);
+            }
+        }
+        RefreshAll();
+    }
+
+    private void ShowStatus(InfoBarSeverity severity, string title, string message)
+    {
+        StatusBar.Severity = severity;
+        StatusBar.Title = title;
+        StatusBar.Message = message;
+        StatusBar.IsOpen = true;
+    }
+}

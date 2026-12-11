@@ -7,7 +7,7 @@ public static class RedlineNative
 {
     private const string Dll = "redline_core.dll";
 
-    public const int ApiVersion = 8;
+    public const int ApiVersion = 9;
 
     public const int RL_OK = 0;
     public const int RL_E_NOT_INITIALIZED = -1;
@@ -63,6 +63,42 @@ public static class RedlineNative
         Balanced = 2,
         Turbo = 3,
         Rage = 4,
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DisplayInfo
+    {
+        public int Width;
+        public int Height;
+        public double RefreshHz;
+        public int Connector;
+    }
+
+    public enum DisplayToggle
+    {
+        FreeSync = 0,
+        Vsr = 1,
+        GpuScaling = 2,
+        IntegerScaling = 3,
+        Hdcp = 4,
+        FreeSyncColorAccuracy = 5,
+        DynamicRefresh = 6,
+    }
+
+    public enum DisplayChoice
+    {
+        ScalingMode = 0,
+        ColorDepth = 1,
+        PixelFormat = 2,
+    }
+
+    public enum DisplayColor
+    {
+        Brightness = 0,
+        Contrast = 1,
+        Saturation = 2,
+        Hue = 3,
+        Temperature = 4,
     }
 
     public enum Feature
@@ -140,6 +176,16 @@ public static class RedlineNative
 
     [DllImport(Dll)] public static extern int rl_metrics_get(int gpu, out Metrics metrics);
 
+    [DllImport(Dll)] public static extern int rl_display_count(out int count);
+    [DllImport(Dll)] public static extern int rl_display_name(int display, byte[] buf, int len);
+    [DllImport(Dll)] public static extern int rl_display_info_get(int display, out DisplayInfo info);
+    [DllImport(Dll)] public static extern int rl_display_toggle_get(int display, DisplayToggle toggle, out int supported, out int enabled);
+    [DllImport(Dll)] public static extern int rl_display_toggle_set(int display, DisplayToggle toggle, int enabled);
+    [DllImport(Dll)] public static extern int rl_display_choice_get(int display, DisplayChoice choice, out int value, out uint available);
+    [DllImport(Dll)] public static extern int rl_display_choice_set(int display, DisplayChoice choice, int value);
+    [DllImport(Dll)] public static extern int rl_display_color_get(int display, DisplayColor color, out Range range, out int value);
+    [DllImport(Dll)] public static extern int rl_display_color_set(int display, DisplayColor color, int value);
+
     [DllImport(Dll)] public static extern int rl_feature_get(int gpu, Feature feature, out int supported, out int enabled);
     [DllImport(Dll)] public static extern int rl_feature_set(int gpu, Feature feature, int enabled);
     [DllImport(Dll)] public static extern int rl_param_get(int gpu, Param param, out Range range, out int value);
@@ -184,6 +230,7 @@ public static class RedlineNative
         Metrics = 1,
         FanPoint = 2,
         GfxInfo = 3,
+        DisplayInfo = 4,
     }
 
     [DllImport(Dll)] public static extern int rl_struct_layout(StructId which, out int size, out uint offsetHash);

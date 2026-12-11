@@ -796,6 +796,13 @@ RL_API rl_status rl_struct_layout(rl_struct_id which, int32_t* size, uint32_t* o
         RL_FIELD(rl_gfx_info, voltage_default);
         *size = sizeof(rl_gfx_info);
         break;
+    case RL_STRUCT_DISPLAY_INFO:
+        RL_FIELD(rl_display_info, width);
+        RL_FIELD(rl_display_info, height);
+        RL_FIELD(rl_display_info, refresh_hz);
+        RL_FIELD(rl_display_info, connector);
+        *size = sizeof(rl_display_info);
+        break;
     default:
         return RL_E_INVALID_ARG;
     }

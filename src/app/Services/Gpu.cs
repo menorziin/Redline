@@ -89,6 +89,7 @@ public static class Gpu
             (StructId.Metrics, typeof(Metrics)),
             (StructId.FanPoint, typeof(FanPoint)),
             (StructId.GfxInfo, typeof(GfxInfo)),
+            (StructId.DisplayInfo, typeof(DisplayInfo)),
         ];
         foreach (var (id, type) in structs)
         {
@@ -125,6 +126,65 @@ public static class Gpu
         lock (Lock)
             return IsReady && rl_metrics_get(Index, out var m) == RL_OK ? m : null;
     }
+
+    public readonly record struct DisplayChoiceState(int Value, uint Available, int Status);
+
+    public static int DisplayCount()
+    {
+        lock (Lock)
+            return IsReady && rl_display_count(out int n) == RL_OK ? n : 0;
+    }
+
+    public static string DisplayName(int display)
+    {
+        lock (Lock)
+            return IsReady ? ReadString((b, l) => rl_display_name(display, b, l)) : "";
+    }
+
+    public static DisplayInfo? GetDisplayInfo(int display)
+    {
+        lock (Lock)
+            return IsReady && rl_display_info_get(display, out var info) == RL_OK ? info : null;
+    }
+
+    public static FeatureState GetDisplayToggle(int display, DisplayToggle toggle)
+    {
+        lock (Lock)
+        {
+            if (!IsReady)
+                return new FeatureState(false, false, RL_E_NOT_INITIALIZED);
+            int st = rl_display_toggle_get(display, toggle, out int s, out int e);
+            return new FeatureState(st == RL_OK && s != 0, st == RL_OK && e != 0, st);
+        }
+    }
+
+    public static void SetDisplayToggle(int display, DisplayToggle toggle, bool enabled) =>
+        Check(() => rl_display_toggle_set(display, toggle, enabled ? 1 : 0), "Changing the display setting");
+
+    public static DisplayChoiceState GetDisplayChoice(int display, DisplayChoice choice)
+    {
+        lock (Lock)
+        {
+            if (!IsReady)
+                return new DisplayChoiceState(0, 0, RL_E_NOT_INITIALIZED);
+            int st = rl_display_choice_get(display, choice, out int v, out uint available);
+            return new DisplayChoiceState(v, available, st);
+        }
+    }
+
+    public static void SetDisplayChoice(int display, DisplayChoice choice, int value) =>
+        Check(() => rl_display_choice_set(display, choice, value), "Changing the display setting");
+
+    public static (IntRange Range, int Value)? GetDisplayColor(int display, DisplayColor color)
+    {
+        lock (Lock)
+            return IsReady && rl_display_color_get(display, color, out var r, out int v) == RL_OK && r.Max > r.Min
+                ? (IntRange.From(r), v)
+                : null;
+    }
+
+    public static void SetDisplayColor(int display, DisplayColor color, int value) =>
+        Check(() => rl_display_color_set(display, color, value), "Changing the display color");
 
     public static FeatureState GetFeature(Feature feature)
     {

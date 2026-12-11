@@ -21,7 +21,7 @@ extern "C" {
 #define RL_API __declspec(dllimport)
 #endif
 
-#define RL_API_VERSION 8
+#define RL_API_VERSION 9
 
 typedef int32_t rl_status;
 
@@ -132,6 +132,42 @@ typedef enum rl_param {
     RL_PARAM_COUNT
 } rl_param;
 
+/* Displays (Adrenalin's Display tab). Indexes follow the driver's display
+ * list and can change when monitors are plugged in or out. */
+typedef struct rl_display_info {
+    int32_t width;     /* native resolution */
+    int32_t height;
+    double refresh_hz; /* current refresh rate */
+    int32_t connector; /* ADLX_DISPLAY_CONNECTOR_TYPE */
+} rl_display_info;
+
+typedef enum rl_display_toggle {
+    RL_DISPLAY_FREESYNC = 0,
+    RL_DISPLAY_VSR = 1,
+    RL_DISPLAY_GPU_SCALING = 2,
+    RL_DISPLAY_INTEGER_SCALING = 3,
+    RL_DISPLAY_HDCP = 4,
+    RL_DISPLAY_FREESYNC_COLOR_ACCURACY = 5,
+    RL_DISPLAY_DYNAMIC_REFRESH = 6,
+} rl_display_toggle;
+
+/* Settings with a fixed list of values. The values are the ADLX enums:
+ * scaling mode = ADLX_SCALE_MODE, color depth = ADLX_COLOR_DEPTH,
+ * pixel format = ADLX_PIXEL_FORMAT. */
+typedef enum rl_display_choice {
+    RL_DISPLAY_SCALING_MODE = 0,
+    RL_DISPLAY_COLOR_DEPTH = 1,
+    RL_DISPLAY_PIXEL_FORMAT = 2,
+} rl_display_choice;
+
+typedef enum rl_display_color {
+    RL_COLOR_BRIGHTNESS = 0,
+    RL_COLOR_CONTRAST = 1,
+    RL_COLOR_SATURATION = 2,
+    RL_COLOR_HUE = 3,
+    RL_COLOR_TEMPERATURE = 4,
+} rl_display_color;
+
 /* Lifetime */
 RL_API int32_t rl_api_version(void);
 RL_API rl_status rl_init(void);
@@ -149,6 +185,18 @@ RL_API rl_status rl_gpu_vram_total(int32_t gpu, int32_t* mb);
 
 /* Live metrics */
 RL_API rl_status rl_metrics_get(int32_t gpu, rl_metrics* out);
+
+/* Displays. Settings are stored by the driver and persist. */
+RL_API rl_status rl_display_count(int32_t* count);
+RL_API rl_status rl_display_name(int32_t display, char* buf, int32_t len);
+RL_API rl_status rl_display_info_get(int32_t display, rl_display_info* info);
+RL_API rl_status rl_display_toggle_get(int32_t display, rl_display_toggle toggle, int32_t* supported, int32_t* enabled);
+RL_API rl_status rl_display_toggle_set(int32_t display, rl_display_toggle toggle, int32_t enabled);
+/* available: bit n set when value n is supported by this display. */
+RL_API rl_status rl_display_choice_get(int32_t display, rl_display_choice choice, int32_t* value, uint32_t* available);
+RL_API rl_status rl_display_choice_set(int32_t display, rl_display_choice choice, int32_t value);
+RL_API rl_status rl_display_color_get(int32_t display, rl_display_color color, rl_range* range, int32_t* value);
+RL_API rl_status rl_display_color_set(int32_t display, rl_display_color color, int32_t value);
 
 /* Graphics features. Settings are stored by the driver and persist. */
 RL_API rl_status rl_feature_get(int32_t gpu, rl_feature feature, int32_t* supported, int32_t* enabled);
@@ -241,6 +289,7 @@ typedef enum rl_struct_id {
     RL_STRUCT_METRICS = 1,
     RL_STRUCT_FAN_POINT = 2,
     RL_STRUCT_GFX_INFO = 3,
+    RL_STRUCT_DISPLAY_INFO = 4,
 } rl_struct_id;
 
 RL_API rl_status rl_struct_layout(rl_struct_id which, int32_t* size, uint32_t* offset_hash);
