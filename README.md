@@ -19,7 +19,8 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 - [x] Fan curve and Zero RPM
 - [x] Presets, clocks/voltage, power limit, with re-apply on boot/driver reset and crash protection
 - [x] Driver stress test
-- [ ] Auto OC/UV, VRAM tuning
+- [x] VRAM tuning (max memory clock, memory timing)
+- [ ] Auto OC/UV
 - [x] Display options (FreeSync, VSR, GPU/integer scaling, color depth, pixel format, custom color, HDCP)
 - [x] Graphics features (Anti-Lag, Chill, Boost, RIS, FRTC, RSR, AFMF)
 - [x] FSR: driver ML upscaling / ML Frame Generation upgrade toggles

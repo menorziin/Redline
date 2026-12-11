@@ -74,7 +74,7 @@ Rules for the app:
 | Presets (Quiet, Balanced, Rage, Turbo, Power Saver) | ADLX `IADLXGPUPresetTuning` | P0 | |
 | Auto Undervolt / Auto OC GPU / Auto OC VRAM | ADLX `IADLXGPUAutoTuning` | P0 | Long-running; show progress and allow cancel |
 | Manual GPU clock (min/max), voltage | ADLX `IADLXManualGraphicsTuning1/2` | P0 | Older GPUs use per-state tuning (`GetGPUTuningStates`), newer ones min/max frequency + voltage (`IADLXManualGraphicsTuning2`) |
-| Manual VRAM clock, memory timing | ADLX `IADLXManualVRAMTuning1/2` | P1 | |
+| Manual VRAM clock, memory timing | ADLX `IADLXManualVRAMTuning2` (2_1 for the default clock) | Done | Max memory clock and timing preset on newer GPUs; per-state VRAM tuning on older GPUs (`IADLXManualVRAMTuning1`) is not exposed. Saved in the profile and reapplied like the rest |
 | Power limit, TDC limit | ADLX `IADLXManualPowerTuning(1)` | P0 | |
 | Fan curve, Zero RPM, min acoustic limit, target/min fan speed | ADLX `IADLXManualFanTuning(1)` | P0 | Fan curve resets after driver resets are a common Adrenalin complaint: Redline should watch for resets and reapply |
 | Stress test | ADLX `IADLXGPU3::StartStressTest` | P1 | Done. Runs asynchronously and cannot be stopped once started |
