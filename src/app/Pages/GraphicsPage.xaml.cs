@@ -29,7 +29,7 @@ public sealed partial class GraphicsPage : Page
 
     private static readonly SectionInfo[] Layout =
     [
-        new(Loc.Get("graphics.section.fsr"), Loc.Get("graphics.section.fsr.desc"),
+        new(Loc.Get("graphics.section.fsr"), null,
             F(Feature.FsrMlUpscaling, "fsr_upscaling"),
             F(Feature.FsrMlFrameGen, "fsr_framegen")),
 
