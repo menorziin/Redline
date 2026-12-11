@@ -59,6 +59,7 @@ struct State {
     OverlayText text{};
     std::optional<bool> sessionVisible; // set by the hotkey
     HWND lastFront = nullptr;           // the hotkey choice lasts while this stays in front
+    RECT placed{};                      // where the box was last put
     UINT dpi = 96;
     std::vector<Row> rows;
 
@@ -321,11 +322,18 @@ void place()
     const bool top = g.config.corner == OverlayCorner::TopLeft || g.config.corner == OverlayCorner::TopRight;
     const int x = left ? area.left + scaled(kMargin) : area.right - width - scaled(kMargin);
     const int y = top ? area.top + scaled(kMargin) : area.bottom - height - scaled(kMargin);
-    // Brought to the top when it appears; after that only moved, so it
-    // does not climb over the FSR 4 notice, which is shown later and so
-    // sits above it.
-    const UINT zorder = IsWindowVisible(g.hwnd) ? SWP_NOZORDER : 0;
-    SetWindowPos(g.hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW | zorder);
+    // Moved only when something changed. Every SetWindowPos makes Windows
+    // re-check the window under the mouse, which can bring a game's hidden
+    // cursor back for a moment, so a box that sits still is left alone.
+    // Brought to the top when it appears; after that it keeps its place,
+    // so it does not climb over the FSR 4 notice, shown later above it.
+    const RECT wanted{x, y, x + width, y + height};
+    const bool shown = IsWindowVisible(g.hwnd) != FALSE;
+    if (shown && EqualRect(&wanted, &g.placed))
+        return;
+    g.placed = wanted;
+    SetWindowPos(g.hwnd, HWND_TOPMOST, x, y, width, height,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW | (shown ? SWP_NOZORDER : 0));
 }
 
 void refresh()
