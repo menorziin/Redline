@@ -16,6 +16,7 @@
 #include <string>
 
 #include "game_notify.h"
+#include "hotkey.h"
 #include "overlay.h"
 #include "redline/redline.h"
 #include "resource.h"
@@ -30,10 +31,11 @@ constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Ru
 constexpr wchar_t kRunValue[] = L"Redline";
 
 constexpr UINT WM_TRAY = WM_APP + 1;
+constexpr UINT WM_OVERLAY_HOTKEY = WM_APP + 2; // from the keyboard hook thread
 constexpr UINT_PTR kWatchTimer = 1;
 constexpr UINT_PTR kStableTimer = 2;
 constexpr UINT_PTR kSettingsTimer = 3;
-constexpr int kOverlayHotkey = 1;
+constexpr int kProbeHotkey = 1; // only to see whether another program has the combination
 // Always Ctrl+Alt plus a key the user picks; Ctrl+Alt+F by default.
 constexpr UINT kHotkeyMods = MOD_CONTROL | MOD_ALT;
 constexpr UINT kDefaultHotkeyKey = 'F';
@@ -262,21 +264,22 @@ std::wstring hotkeyName(UINT mods, UINT key)
     return name + keyName;
 }
 
-// Registers the overlay hotkey from settings and leaves the outcome in
-// overlay.status, where the app looks to tell the user a combination is
-// taken by another program.
+// Sets the overlay shortcut from settings. The keyboard hook does the
+// listening (hotkey.h says why); registering the combination for a moment
+// only tells whether another program already uses it, which goes to
+// overlay.status for the app to show.
 void applyHotkey(UINT mods, UINT key)
 {
-    // A combination that failed is tried again on the next settings change,
-    // in case the other program has let go of it.
     if (mods == g_hotkeyMods && key == g_hotkeyKey && g_hotkeyOk)
         return;
-    UnregisterHotKey(g_app.hwnd, kOverlayHotkey);
     g_hotkeyMods = mods;
     g_hotkeyKey = key;
-    g_hotkeyOk = RegisterHotKey(g_app.hwnd, kOverlayHotkey, mods | MOD_NOREPEAT, key) != FALSE;
-    if (!g_hotkeyOk)
-        slog(RL_LOG_WARN, "overlay hotkey mods=%u key=0x%02X is taken by another program", mods, key);
+    redline::hotkeySetKey(key);
+    g_hotkeyOk = RegisterHotKey(g_app.hwnd, kProbeHotkey, mods | MOD_NOREPEAT, key) != FALSE;
+    if (g_hotkeyOk)
+        UnregisterHotKey(g_app.hwnd, kProbeHotkey);
+    else
+        slog(RL_LOG_WARN, "overlay hotkey mods=%u key=0x%02X is also used by another program", mods, key);
     if (FILE* f = _wfopen((g_app.dataDir / L"overlay.status").c_str(), L"wb")) {
         fprintf(f, "{ \"hotkey_mods\": %u, \"hotkey_key\": %u, \"hotkey_ok\": %s }\n", mods, key,
                 g_hotkeyOk ? "true" : "false");
@@ -294,7 +297,15 @@ void loadOverlayConfig(bool force = false)
     g_settingsTime = ec ? fs::file_time_type{} : time;
 
     redline::OverlayConfig config;
-    config.enabled = readSetting(path, "overlay_enabled", "false") == "true";
+    // "off", "games" or "always". Builds before the mode existed only had
+    // the on/off switch, which now means "games".
+    const std::string mode = readSetting(path, "overlay_mode", "");
+    if (mode == "always")
+        config.mode = redline::OverlayMode::Always;
+    else if (mode == "games" || (mode.empty() && readSetting(path, "overlay_enabled", "false") == "true"))
+        config.mode = redline::OverlayMode::Games;
+    else
+        config.mode = redline::OverlayMode::Off;
     const std::string corner = readSetting(path, "overlay_position", "top_left");
     config.corner = corner == "top_right"      ? redline::OverlayCorner::TopRight
                     : corner == "bottom_left"  ? redline::OverlayCorner::BottomLeft
@@ -565,7 +576,7 @@ void showMenu()
     AppendMenuW(menu, g_app.coreReady ? MF_STRING : MF_STRING | MF_GRAYED, ID_RESET, tr(S_RESET));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     std::wstring overlayItem = tr(S_OVERLAY_MENU);
-    if (g_hotkeyOk)
+    if (g_hotkeyKey != 0)
         overlayItem += L"\t" + hotkeyName(g_hotkeyMods, g_hotkeyKey);
     AppendMenuW(menu, g_app.coreReady ? MF_STRING : MF_STRING | MF_GRAYED, ID_OVERLAY, overlayItem.c_str());
     AppendMenuW(menu, MF_STRING | (autostartEnabled() ? MF_CHECKED : 0), ID_AUTOSTART, tr(S_AUTOSTART));
@@ -652,9 +663,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             fs::remove(g_app.pendingPath, ec);
         }
         return 0;
-    case WM_HOTKEY:
-        if (wp == kOverlayHotkey)
-            redline::overlayToggle();
+    case WM_OVERLAY_HOTKEY:
+        redline::overlayToggle();
         return 0;
     case WM_ENDSESSION:
         // A normal logoff or shutdown is not a crash: clear the guard so the
@@ -680,7 +690,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         fs::remove(g_app.sessionPath, ec);
         KillTimer(hwnd, kWatchTimer);
         KillTimer(hwnd, kSettingsTimer);
-        UnregisterHotKey(hwnd, kOverlayHotkey);
+        redline::hotkeyStop();
         Shell_NotifyIconW(NIM_DELETE, &g_app.icon);
         PostQuitMessage(0);
         return 0;
@@ -740,6 +750,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
             overlayText.labels[i] = tr(static_cast<Str>(S_OV_FPS + i));
         overlayText.decimalComma = g_strings == kPortuguese;
         redline::overlayStart(instance, overlayText);
+        redline::hotkeyStart(g_app.hwnd, WM_OVERLAY_HOTKEY);
         loadOverlayConfig(true);
         SetTimer(g_app.hwnd, kSettingsTimer, 1000, nullptr);
     }

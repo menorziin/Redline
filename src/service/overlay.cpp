@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <cwctype>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -17,6 +19,15 @@ namespace {
 constexpr wchar_t kClass[] = L"RedlineOverlay";
 constexpr UINT_PTR kTickTimer = 1;
 constexpr UINT kTickMs = 1000;
+
+// Programs that go fullscreen without being games: browsers and video
+// players showing a film, the Redline app itself. Lower case.
+constexpr const wchar_t* kNotGames[] = {
+    L"chrome.exe",   L"msedge.exe",     L"firefox.exe",  L"opera.exe",     L"opera_gx.exe",
+    L"brave.exe",    L"vivaldi.exe",    L"vlc.exe",      L"mpc-hc64.exe",  L"mpc-be64.exe",
+    L"mpv.exe",      L"potplayermini64.exe", L"wmplayer.exe", L"video.ui.exe", L"applicationframehost.exe",
+    L"explorer.exe", L"redline.exe",    L"powerpnt.exe", L"discord.exe",   L"obs64.exe",
+};
 
 constexpr COLORREF kBackground = RGB(0x14, 0x14, 0x14);
 constexpr COLORREF kAccent = RGB(0xE5, 0x34, 0x2B);
@@ -47,6 +58,7 @@ struct State {
     OverlayConfig config;
     OverlayText text{};
     std::optional<bool> sessionVisible; // set by the hotkey
+    HWND lastFront = nullptr;           // the hotkey choice lasts while this stays in front
     UINT dpi = 96;
     std::vector<Row> rows;
 
@@ -61,7 +73,82 @@ ULONGLONG toU64(const FILETIME& t) { return (static_cast<ULONGLONG>(t.dwHighDate
 
 int scaled(int dips) { return MulDiv(dips, static_cast<int>(g.dpi), 96); }
 
-bool visible() { return g.sessionVisible.value_or(g.config.enabled) && g.config.metrics != 0; }
+std::wstring lowerName(const std::wstring& path)
+{
+    std::wstring name = path.substr(path.find_last_of(L"\\/") + 1);
+    for (wchar_t& c : name)
+        c = static_cast<wchar_t>(towlower(c));
+    return name;
+}
+
+// A game, for the "Games" mode: the window in front covers its whole
+// monitor (borderless or fullscreen, which is how nearly every game runs)
+// and does not belong to the desktop, a browser or a video player. A game
+// in a normal window is not picked up; the hotkey covers that case.
+bool looksLikeGame(HWND front)
+{
+    if (!front || front == g.hwnd || !IsWindowVisible(front) || IsIconic(front))
+        return false;
+    wchar_t cls[64] = {};
+    GetClassNameW(front, cls, 64);
+    if (wcscmp(cls, L"Progman") == 0 || wcscmp(cls, L"WorkerW") == 0 || wcscmp(cls, L"Shell_TrayWnd") == 0)
+        return false;
+
+    RECT window{};
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetWindowRect(front, &window) ||
+        !GetMonitorInfoW(MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST), &mi))
+        return false;
+    const RECT& m = mi.rcMonitor;
+    if (window.left > m.left || window.top > m.top || window.right < m.right || window.bottom < m.bottom)
+        return false;
+
+    DWORD pid = 0;
+    GetWindowThreadProcessId(front, &pid);
+    if (pid == GetCurrentProcessId())
+        return false;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process)
+        return true; // cannot tell (a protected game, often): fullscreen is enough
+    wchar_t path[MAX_PATH * 2] = {};
+    DWORD size = static_cast<DWORD>(std::size(path));
+    const bool named = QueryFullProcessImageNameW(process, 0, path, &size) != FALSE;
+    CloseHandle(process);
+    if (!named)
+        return true;
+    const std::wstring name = lowerName(std::wstring(path, size));
+    for (const wchar_t* skip : kNotGames)
+        if (name == skip)
+            return false;
+    return true;
+}
+
+bool visible()
+{
+    if (g.config.metrics == 0)
+        return false;
+    HWND front = GetForegroundWindow();
+    if (front != g.lastFront) {
+        // A different window in front: the hotkey's last choice was about
+        // the previous one.
+        g.lastFront = front;
+        g.sessionVisible.reset();
+    }
+    if (g.sessionVisible)
+        return *g.sessionVisible;
+    switch (g.config.mode) {
+    case OverlayMode::Always:
+        return true;
+    case OverlayMode::Games:
+        return looksLikeGame(front);
+    default:
+        return false;
+    }
+}
+
+// Whether to keep checking every second while hidden: in "Games" mode to
+// notice a game coming to the front.
+bool watching() { return g.config.mode != OverlayMode::Off || g.sessionVisible.value_or(false); }
 
 std::optional<double> cpuUsage()
 {
@@ -243,8 +330,11 @@ void refresh()
     if (!g.hwnd)
         return;
     if (!visible()) {
-        KillTimer(g.hwnd, kTickTimer);
         ShowWindow(g.hwnd, SW_HIDE);
+        if (watching())
+            SetTimer(g.hwnd, kTickTimer, kTickMs, nullptr);
+        else
+            KillTimer(g.hwnd, kTickTimer);
         return;
     }
     // The driver calls run on the service's only thread; AMD notes the FPS
@@ -325,16 +415,17 @@ void overlayStart(HINSTANCE instance, const OverlayText& text)
 
 void overlaySetConfig(const OverlayConfig& config)
 {
-    const bool changedEnabled = config.enabled != g.config.enabled;
+    const bool changedMode = config.mode != g.config.mode;
     g.config = config;
-    if (changedEnabled)
+    if (changedMode)
         g.sessionVisible.reset(); // the setting wins again once it is changed
     refresh();
 }
 
 void overlayToggle()
 {
-    g.sessionVisible = !visible();
+    const bool now = visible(); // also notes the window in front
+    g.sessionVisible = !now;
     rl_log_write(RL_LOG_INFO, *g.sessionVisible ? "overlay shown (hotkey)" : "overlay hidden (hotkey)");
     refresh();
 }

@@ -4,6 +4,7 @@ add_executable(redline-service WIN32
     main.cpp
     game_notify.cpp
     overlay.cpp
+    hotkey.cpp
     service.rc
 )
 target_link_libraries(redline-service PRIVATE redline_core shell32 advapi32 ole32 dwmapi shcore)

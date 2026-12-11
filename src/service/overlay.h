@@ -29,8 +29,13 @@ constexpr int kOverlayMetricCount = 10;
 
 enum class OverlayCorner { TopLeft, TopRight, BottomLeft, BottomRight };
 
+// When the overlay shows. "Games" means while a game fills the screen in
+// front (see looksLikeGame in overlay.cpp); the hotkey can still hide or
+// show it at any time.
+enum class OverlayMode { Off, Games, Always };
+
 struct OverlayConfig {
-    bool enabled = false;
+    OverlayMode mode = OverlayMode::Off;
     OverlayCorner corner = OverlayCorner::TopLeft;
     uint32_t metrics = OVERLAY_FPS | OVERLAY_GPU_USAGE | OVERLAY_GPU_TEMP | OVERLAY_VRAM | OVERLAY_CPU_USAGE |
                        OVERLAY_RAM;
@@ -48,8 +53,8 @@ uint32_t overlayParseMetrics(const char* list);
 
 void overlayStart(HINSTANCE instance, const OverlayText& text);
 void overlaySetConfig(const OverlayConfig& config);
-// Hotkey: hides or shows the overlay for this session without changing
-// the saved setting.
+// Hotkey: hides or shows the overlay without changing the saved setting,
+// until the setting is changed or the game in front changes.
 void overlayToggle();
 // Where the overlay is on screen, if it is showing on that monitor, so
 // the FSR 4 notice can stay clear of it.
