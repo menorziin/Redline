@@ -16,6 +16,20 @@ public class InteropTests
         Assert.Equal(RedlineNative.ApiVersion, rl_api_version());
     }
 
+    // Every RL_E_* constant mirrored in C# must name the same code in the core.
+    [Fact]
+    public void StatusCodesMatchNative()
+    {
+        var constants = typeof(RedlineNative).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => f.IsLiteral && f.Name.StartsWith("RL_"));
+        foreach (var field in constants)
+        {
+            int code = (int)field.GetRawConstantValue()!;
+            string? nativeName = Marshal.PtrToStringUTF8(rl_status_name(code));
+            Assert.Equal(field.Name, nativeName);
+        }
+    }
+
     [Theory]
     [InlineData(StructId.Range, typeof(RedlineNative.Range))]
     [InlineData(StructId.Metrics, typeof(Metrics))]

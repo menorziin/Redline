@@ -5,10 +5,14 @@ using static Redline.Native.RedlineNative;
 
 namespace Redline.Services;
 
+// Message is a short, translated explanation of the status; the screen
+// shows it under a title that already says what failed. The action is
+// kept for the log.
 public sealed class RedlineException(int status, string action)
-    : Exception($"{action} failed: {Gpu.StatusName(status)}")
+    : Exception(Gpu.DescribeStatus(status))
 {
     public int Status { get; } = status;
+    public string Action { get; } = action;
 }
 
 public readonly record struct IntRange(int Min, int Max, int Step)
@@ -107,6 +111,26 @@ public static class Gpu
                 rl_shutdown();
             IsReady = false;
         }
+    }
+
+    public static string DescribeStatus(int status)
+    {
+        string? key = status switch
+        {
+            RL_E_NOT_INITIALIZED => "error.not_initialized",
+            RL_E_BAD_GPU => "error.bad_gpu",
+            RL_E_NOT_SUPPORTED => "error.not_supported",
+            RL_E_INVALID_ARG or 4 => "error.invalid_value", // 4 = ADLX_INVALID_ARGS
+            RL_E_IO => "error.io",
+            RL_E_PARSE => "error.parse",
+            13 => "error.busy",   // ADLX_PENDING_OPERATION
+            14 => "error.gpu_inactive",
+            18 => "error.reset_needed", // ADLX_RESET_NEEDED
+            _ => null,
+        };
+        return key is null
+            ? Localization.Loc.Format("error.driver", StatusName(status))
+            : Localization.Loc.Get(key) + " (" + StatusName(status) + ")";
     }
 
     public static string StatusName(int status)
@@ -316,7 +340,10 @@ public static class Gpu
         lock (Lock)
             st = IsReady ? call() : RL_E_NOT_INITIALIZED;
         if (st != RL_OK)
+        {
+            Log.Warn($"{action}: {StatusName(st)}");
             throw new RedlineException(st, action);
+        }
     }
 
     private static string ReadString(Func<byte[], int, int> call)

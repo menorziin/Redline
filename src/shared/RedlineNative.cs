@@ -15,6 +15,8 @@ public static class RedlineNative
     public const int RL_E_NOT_SUPPORTED = -3;
     public const int RL_E_INVALID_ARG = -4;
     public const int RL_E_BUFFER_TOO_SMALL = -5;
+    public const int RL_E_IO = -6;
+    public const int RL_E_PARSE = -7;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct Range
