@@ -163,6 +163,7 @@
   "stress.duration": "Duração",
   "stress.failed": "O teste de estresse falhou",
   "stress.failed.message": "A GPU não ficou estável. Diminua o offset de clock ou suba a tensão (mais perto de 0) e teste de novo.",
+  "stress.finishing": "Terminando o teste…",
   "stress.minute": "{0} minuto",
   "stress.minutes": "{0} minutos",
   "stress.passed": "Teste de estresse concluído sem erros",

@@ -94,6 +94,7 @@ public sealed partial class TuningPage : Page
         StressButton.IsEnabled = !running;
         StressDuration.IsEnabled = !running;
         StressProgressPanel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        KeepAwake.Set(running);
 
         if (running)
         {
@@ -107,7 +108,11 @@ public sealed partial class TuningPage : Page
             string metrics = "";
             if (Gpu.ReadMetrics() is { } m)
                 metrics = $" · {m.TempC:0} °C · {Loc.Get("dashboard.hotspot")} {m.HotspotC:0} °C · {m.BoardPowerW:0} W · {m.ClockMhz} MHz";
-            StressProgressText.Text = Loc.Format("stress.running", left.ToString(@"mm\:ss")) + metrics;
+            // The driver takes a little longer than the requested length to
+            // wrap up; say so rather than sitting at 00:00.
+            StressProgressText.Text = (left > TimeSpan.Zero
+                ? Loc.Format("stress.running", left.ToString(@"mm\:ss"))
+                : Loc.Get("stress.finishing")) + metrics;
             return;
         }
 
