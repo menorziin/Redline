@@ -701,8 +701,65 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
 } // namespace
 
+// --stress <seconds>: runs the driver's stress test in this process and
+// exits. AMD's test cannot be stopped once started, but it stops with the
+// process that started it, so the app runs it here and ends this process
+// when the user presses Stop. The outcome goes to stress.result for the
+// app ("passed", "failed" or "error"), with this process id so a stale
+// file is never mistaken for the current test.
+int runStressTest(int seconds)
+{
+    const fs::path dataDir = appDataDir();
+    std::error_code ec;
+    fs::create_directories(dataDir, ec);
+    rl_log_open((dataDir / L"logs" / L"service.log").c_str(), "stress");
+    auto finish = [&](const char* outcome, int code) {
+        if (FILE* f = _wfopen((dataDir / L"stress.result").c_str(), L"wb")) {
+            fprintf(f, "%lu %s\n", GetCurrentProcessId(), outcome);
+            fclose(f);
+        }
+        rl_log_write(code == 0 ? RL_LOG_INFO : RL_LOG_WARN, outcome);
+        return code;
+    };
+    if (seconds <= 0 || seconds > 3600)
+        return finish("error", 2);
+    if (rl_init() != RL_OK)
+        return finish("error", 3);
+
+    // No input for minutes turns the screen off, which looks like a crash.
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
+    int code = 0;
+    const char* outcome = "error";
+    if (rl_stress_start(0, seconds) != RL_OK) {
+        code = 4;
+    } else {
+        // The driver needs a little longer than the requested length to wrap
+        // up; give up only well past it.
+        const ULONGLONG deadline = GetTickCount64() + (static_cast<ULONGLONG>(seconds) + 180) * 1000;
+        rl_stress_state state = RL_STRESS_RUNNING;
+        while (rl_stress_state_get(&state) == RL_OK && state == RL_STRESS_RUNNING && GetTickCount64() < deadline)
+            Sleep(500);
+        if (state == RL_STRESS_PASSED) {
+            outcome = "passed";
+        } else if (state == RL_STRESS_FAILED) {
+            outcome = "failed";
+            code = 1;
+        } else {
+            code = 5;
+        }
+    }
+    SetThreadExecutionState(ES_CONTINUOUS);
+    rl_shutdown();
+    return finish(outcome, code);
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
 {
+    // Before the single-instance check: the stress helper runs next to the
+    // tray service, not instead of it.
+    if (const wchar_t* arg = wcsstr(cmdLine, L"--stress "))
+        return runStressTest(_wtoi(arg + 9));
+
     HANDLE mutex = CreateMutexW(nullptr, TRUE, kMutexName);
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         // Already running: a second launch just opens the app.
