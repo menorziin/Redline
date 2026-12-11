@@ -26,6 +26,7 @@
   "display.color.hue": "Matiz",
   "display.color.saturation": "Saturação",
   "display.color.temperature": "Temperatura de cor",
+  "display.color.unchanged": "original",
   "display.color_depth": "Profundidade de cor",
   "display.color_depth.desc": "Bits por canal de cor enviados ao monitor.",
   "display.custom_color": "Cor personalizada",

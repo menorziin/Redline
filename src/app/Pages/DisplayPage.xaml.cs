@@ -331,6 +331,18 @@ public sealed partial class DisplayPage : Page
             slider.Maximum = c.Range.Max;
             slider.StepFrequency = c.Range.Step;
             slider.Value = Math.Clamp(c.Value, c.Range.Min, c.Range.Max);
+            // A tick on the neutral value, so the middle of the track reads as
+            // "unchanged" rather than "half".
+            int neutral = NeutralColor(color);
+            if (neutral > c.Range.Min && neutral < c.Range.Max && (neutral - c.Range.Min) * 2 == c.Range.Max - c.Range.Min)
+            {
+                slider.TickFrequency = neutral - c.Range.Min;
+                slider.TickPlacement = Microsoft.UI.Xaml.Controls.Primitives.TickPlacement.Outside;
+            }
+            else
+            {
+                slider.TickPlacement = Microsoft.UI.Xaml.Controls.Primitives.TickPlacement.None;
+            }
             UpdateColorHeader(slider);
         }
         if (_colorCard is not null)
@@ -461,9 +473,30 @@ public sealed partial class DisplayPage : Page
     {
         if (slider.Tag is not DisplayColor color)
             return;
-        string unit = color == DisplayColor.Temperature ? " K" : "";
-        slider.Header = $"{Loc.Get($"display.color.{color.ToString().ToLowerInvariant()}")}: {(int)slider.Value}{unit}";
+        int v = (int)slider.Value;
+        // Brightness and hue are offsets around 0, contrast and saturation are
+        // percentages of the original, temperature is in kelvin. Showing them
+        // that way avoids "Brightness: 0" looking like a black screen.
+        string value = color switch
+        {
+            DisplayColor.Brightness or DisplayColor.Hue => v > 0 ? $"+{v}" : v.ToString(),
+            DisplayColor.Contrast or DisplayColor.Saturation => $"{v}%",
+            DisplayColor.Temperature => $"{v} K",
+            _ => v.ToString(),
+        };
+        string header = $"{Loc.Get($"display.color.{color.ToString().ToLowerInvariant()}")}: {value}";
+        if (v == NeutralColor(color))
+            header += $"  ({Loc.Get("display.color.unchanged")})";
+        slider.Header = header;
     }
+
+    // The value where each control leaves the image as it is.
+    private static int NeutralColor(DisplayColor color) => color switch
+    {
+        DisplayColor.Contrast or DisplayColor.Saturation => 100,
+        DisplayColor.Temperature => 6500,
+        _ => 0,
+    };
 
     private void CommitColors()
     {

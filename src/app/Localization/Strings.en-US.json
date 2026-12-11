@@ -26,6 +26,7 @@
   "display.color.hue": "Hue",
   "display.color.saturation": "Saturation",
   "display.color.temperature": "Color temperature",
+  "display.color.unchanged": "original",
   "display.color_depth": "Color depth",
   "display.color_depth.desc": "Bits per color channel sent to the monitor.",
   "display.custom_color": "Custom color",
