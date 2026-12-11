@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Redline.Localization;
@@ -223,7 +224,7 @@ public sealed partial class TuningPage : Page
         var powerRange = Gpu.PowerLimitRange();
         var power = Gpu.PowerLimit();
         _powerSupported = powerRange is not null && power is not null;
-        Show(PowerSlider, PowerUnsupported, _powerSupported);
+        Show(PowerRow, PowerUnsupported, _powerSupported);
         if (_powerSupported)
             SetupSlider(PowerSlider, true, powerRange!.Value, power!.Value, Loc.Get("tuning.power_limit"), "%", 0, signed: true);
 
@@ -263,21 +264,52 @@ public sealed partial class TuningPage : Page
 
     // Sliders show their current value in the header, plus the factory
     // default when the driver reports one.
+    // Each slider has a number box next to it for exact values (undervolting
+    // in 5 mV steps by dragging is no fun). The two are kept in sync.
+    private NumberBox BoxFor(Slider slider) =>
+        slider == MinClockSlider ? MinClockBox
+        : slider == MaxClockSlider ? MaxClockBox
+        : slider == VoltageSlider ? VoltageBox
+        : PowerBox;
+
+    private bool _syncing;
+
     private void SetupSlider(Slider slider, bool available, IntRange range, int value, string label, string unit,
                              int defaultValue, bool signed = false)
     {
-        slider.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        if (slider.Parent is FrameworkElement row)
+            row.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
         if (!available)
             return;
+        NumberBox box = BoxFor(slider);
         slider.ValueChanged -= Slider_ValueChanged;
+        box.ValueChanged -= Box_ValueChanged;
         slider.Minimum = range.Min;
         slider.Maximum = range.Max;
         slider.StepFrequency = range.Step;
         slider.SmallChange = range.Step;
         slider.Value = Math.Clamp(value, range.Min, range.Max);
+        box.Minimum = range.Min;
+        box.Maximum = range.Max;
+        box.SmallChange = range.Step;
+        box.LargeChange = range.Step * 10;
+        box.Value = slider.Value;
+        box.Tag = slider;
+        AutomationProperties.SetName(box, label);
         slider.Tag = new SliderLabel(label, unit, defaultValue, signed);
         slider.ValueChanged += Slider_ValueChanged;
+        box.ValueChanged += Box_ValueChanged;
         UpdateHeader(slider);
+    }
+
+    private void Box_ValueChanged(NumberBox box, NumberBoxValueChangedEventArgs e)
+    {
+        if (_syncing || box.Tag is not Slider slider || double.IsNaN(box.Value))
+            return;
+        _syncing = true;
+        slider.Value = Math.Clamp(Math.Round(box.Value), slider.Minimum, slider.Maximum);
+        box.Value = slider.Value; // snap typed values to the slider's range and step
+        _syncing = false;
     }
 
     private sealed record SliderLabel(string Label, string Unit, int Default, bool Signed);
@@ -285,7 +317,15 @@ public sealed partial class TuningPage : Page
     private void Slider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (sender is Slider slider)
+        {
             UpdateHeader(slider);
+            if (!_syncing)
+            {
+                _syncing = true;
+                BoxFor(slider).Value = slider.Value;
+                _syncing = false;
+            }
+        }
         UpdateDirty();
     }
 
@@ -293,9 +333,8 @@ public sealed partial class TuningPage : Page
     {
         if (slider.Tag is not SliderLabel l)
             return;
-        int v = (int)slider.Value;
-        string value = l.Signed && v > 0 ? $"+{v}" : v.ToString();
-        string text = $"{l.Label}: {value} {l.Unit}";
+        // The value itself is in the number box; the header names it.
+        string text = $"{l.Label} ({l.Unit})";
         if (l.Default != 0)
             text += "  " + Loc.Format("tuning.default_value", l.Default, l.Unit);
         slider.Header = text;

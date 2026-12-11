@@ -43,9 +43,33 @@
                             <TextBlock x:Name="GfxUnsupported" Text="{l:Str Key=tuning.gpu.unsupported}"
                                        Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
                             <StackPanel x:Name="GfxPanel" Spacing="8">
-                                <Slider x:Name="MinClockSlider" />
-                                <Slider x:Name="MaxClockSlider" />
-                                <Slider x:Name="VoltageSlider" />
+                                <Grid x:Name="MinClockRow" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Slider x:Name="MinClockSlider" />
+                                    <NumberBox x:Name="MinClockBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
+                                               SpinButtonPlacementMode="Compact" />
+                                </Grid>
+                                <Grid x:Name="MaxClockRow" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Slider x:Name="MaxClockSlider" />
+                                    <NumberBox x:Name="MaxClockBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
+                                               SpinButtonPlacementMode="Compact" />
+                                </Grid>
+                                <Grid x:Name="VoltageRow" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Slider x:Name="VoltageSlider" />
+                                    <NumberBox x:Name="VoltageBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
+                                               SpinButtonPlacementMode="Compact" />
+                                </Grid>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -56,7 +80,15 @@
                             <TextBlock Text="{l:Str Key=tuning.power}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <TextBlock x:Name="PowerUnsupported" Text="{l:Str Key=tuning.power.unsupported}"
                                        Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
-                            <Slider x:Name="PowerSlider" />
+                            <Grid x:Name="PowerRow" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Slider x:Name="PowerSlider" />
+                                <NumberBox x:Name="PowerBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
+                                           SpinButtonPlacementMode="Compact" />
+                            </Grid>
                         </StackPanel>
                     </Border>
 
