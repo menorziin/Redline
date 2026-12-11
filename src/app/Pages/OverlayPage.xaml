@@ -50,18 +50,6 @@
                     </Grid>
                 </StackPanel>
             </Border>
-
-            <!-- Limits, said up front -->
-            <Border Style="{StaticResource CardBorderStyle}">
-                <StackPanel Spacing="8">
-                    <TextBlock Text="{l:Str Key=overlay.notes}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="{l:Str Key=overlay.note.fps}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
-                    <TextBlock Text="{l:Str Key=overlay.note.fullscreen}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
-                    <TextBlock Text="{l:Str Key=overlay.note.admin}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
-                    <TextBlock Text="{l:Str Key=overlay.note.cpu_temp}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
-                    <TextBlock Text="{l:Str Key=overlay.note.service}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
         </StackPanel>
     </ScrollViewer>
 </Page>
