@@ -48,17 +48,24 @@ public sealed partial class SettingsPage : Page
 
     // --- Updates --------------------------------------------------------
 
+    // Empty until there's something to say, so it takes no room.
+    private void SetUpdateStatus(string text)
+    {
+        UpdateStatus.Text = text;
+        UpdateStatus.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void ShowUpdate(UpdateInfo? update)
     {
         UpdateProgress.Visibility = Visibility.Collapsed;
         if (update is null)
         {
-            UpdateStatus.Text = Updater.Checked ? Loc.Get("settings.updates.latest") : "";
+            SetUpdateStatus(Updater.Checked ? Loc.Get("settings.updates.latest") : "");
             InstallUpdateButton.Visibility = Visibility.Collapsed;
             UpdateNotesScroll.Visibility = Visibility.Collapsed;
             return;
         }
-        UpdateStatus.Text = Loc.Format("settings.updates.available", update.Name);
+        SetUpdateStatus(Loc.Format("settings.updates.available", update.Name));
         InstallUpdateButton.Content = Loc.Get("settings.updates.install");
         InstallUpdateButton.Visibility = Visibility.Visible;
         InstallUpdateButton.IsEnabled = true;
@@ -69,7 +76,7 @@ public sealed partial class SettingsPage : Page
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
         CheckUpdatesButton.IsEnabled = false;
-        UpdateStatus.Text = Loc.Get("settings.updates.checking");
+        SetUpdateStatus(Loc.Get("settings.updates.checking"));
         try
         {
             ShowUpdate(await Updater.CheckNowAsync());
@@ -78,7 +85,7 @@ public sealed partial class SettingsPage : Page
                                        or KeyNotFoundException or InvalidOperationException)
         {
             Log.Warn($"update check failed: {ex.Message}");
-            UpdateStatus.Text = Loc.Get("settings.updates.check_failed");
+            SetUpdateStatus(Loc.Get("settings.updates.check_failed"));
         }
         finally
         {
@@ -107,7 +114,7 @@ public sealed partial class SettingsPage : Page
         CheckUpdatesButton.IsEnabled = false;
         UpdateProgress.Value = 0;
         UpdateProgress.Visibility = Visibility.Visible;
-        UpdateStatus.Text = Loc.Get("settings.updates.downloading");
+        SetUpdateStatus(Loc.Get("settings.updates.downloading"));
         try
         {
             await Updater.DownloadAndRunAsync(update, new Progress<double>(v => UpdateProgress.Value = v));
@@ -120,9 +127,9 @@ public sealed partial class SettingsPage : Page
         {
             Log.Warn($"update failed: {ex.Message}");
             UpdateProgress.Visibility = Visibility.Collapsed;
-            UpdateStatus.Text = ex is InvalidDataException
+            SetUpdateStatus(ex is InvalidDataException
                 ? Loc.Get("settings.updates.bad_checksum")
-                : Loc.Get("settings.updates.download_failed");
+                : Loc.Get("settings.updates.download_failed"));
             InstallUpdateButton.IsEnabled = true;
             CheckUpdatesButton.IsEnabled = true;
         }
