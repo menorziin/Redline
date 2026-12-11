@@ -85,16 +85,19 @@ public sealed partial class DisplayPage : Page
         var names = Enumerable.Range(0, count)
             .Select(i => Gpu.DisplayName(i) is { Length: > 0 } name ? name : Loc.Format("display.monitor_n", i + 1))
             .ToList();
+        // Two monitors of the same model show the same name; tell them apart
+        // by connector, or by resolution when that's the same too.
+        var infos = Enumerable.Range(0, count).Select(Gpu.GetDisplayInfo).ToList();
+        var connectors = infos.Select(info => info is { } d ? ConnectorName(d.Connector) : "").ToList();
         var labels = new List<string>(count);
         for (int i = 0; i < count; i++)
         {
-            // Two monitors of the same model show the same name; tell them
-            // apart by resolution and connector.
+            var twins = Enumerable.Range(0, count).Where(j => names[j] == names[i]).ToList();
             string label = names[i];
-            if (names.Count(n => n == label) > 1 && Gpu.GetDisplayInfo(i) is { } info)
+            if (twins.Count > 1 && infos[i] is { } info)
             {
-                string connector = ConnectorName(info.Connector);
-                label += $" · {info.Width}×{info.Height}" + (connector.Length > 0 ? $" · {connector}" : "");
+                bool sameConnector = connectors[i].Length == 0 || twins.Count(j => connectors[j] == connectors[i]) > 1;
+                label += sameConnector ? $" ({info.Width}×{info.Height})" : $" ({connectors[i]})";
             }
             labels.Add(label);
         }
@@ -320,8 +323,11 @@ public sealed partial class DisplayPage : Page
             if (Gpu.GetDisplayInfo(_display) is { } info)
             {
                 string connector = ConnectorName(info.Connector);
-                DisplayLine.Text = $"{Gpu.DisplayName(_display)} · {info.Width}×{info.Height} · {Math.Round(info.RefreshHz):0} Hz"
+                // The name is already in the list when there's more than one
+                // monitor.
+                string details = $"{info.Width}×{info.Height} · {Math.Round(info.RefreshHz):0} Hz"
                     + (connector.Length > 0 ? $" · {connector}" : "");
+                DisplayLine.Text = _labels.Count > 1 ? details : $"{Gpu.DisplayName(_display)} · {details}";
             }
 
             foreach (var row in _toggles)
