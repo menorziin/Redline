@@ -92,6 +92,8 @@ Rules for the app:
 | FPS | ADLX `IADLXFPS` / `GetFPSHistory` | P1 | Alternative: PresentMon (MIT) for frame times, 1% lows, latency |
 | History graphs + CSV logging | Redline (`GetGPUMetricsHistory` + own logger) | P1 | |
 | In-game metrics overlay | Redline service: topmost click-through window; ADLX for GPU metrics and FPS (`GetCurrentFPS`), Win32 for CPU and RAM | Done | No injection. The user picks the metrics and the corner; Ctrl+Shift+O shows or hides it. AMD documents the driver FPS for exclusive fullscreen; whether it reads borderless games is to be confirmed on hardware, with PresentMon-style ETW as the fallback. CPU temperature left out: it needs a kernel driver |
+| Real frametime, 1% lows, frametime graph | Redline: ETW present events (the PresentMon method: DxgKrnl/DXGI providers) | P1 | ADLX only gives an average FPS. ETW sees every present without touching the game, so it is anti-cheat safe, and it also covers games where the driver FPS reads nothing. Needs admin rights or the "Performance Log Users" group: an elevated scheduled task at logon, or the installer adding the user to the group. Decide after testing the driver FPS on hardware |
+| In-game panel (Alt+R) | Redline app: compact WinUI window over the game, opened by a hotkey from the service | P1 | Like AMD Software's in-game overlay and the Xbox Game Bar, without injection. Quick settings: preset, frame rate target, Anti-Lag, Chill, sharpening, FSR 4 / AFMF, metrics overlay on/off, current metrics. Esc or Alt+R closes it and gives focus back to the game. The game loses focus while it's open (some pause); not over exclusive fullscreen; settings applied at game launch (FSR 4 upgrade) say so. Cold start of the app takes 1-2 s, instant if it's already running. Waits on the frametime decision |
 | Apps using the GPU | ADLX `IADLXApplication` list | P2 | |
 
 ## Display
@@ -129,7 +131,7 @@ Rules for the app:
 |---|---|---|---|
 | GPU/driver info, VBIOS, PCIe link | ADLX `IADLXGPU(1–3)` | P0 | Already in `redline-probe` |
 | Driver update check | Redline: compare installed version with AMD's release list | P1 | Offer a "Driver Only" install hint; optional block of Windows Update driver replacement |
-| Hotkeys | Redline | P1 | Overlay done (Ctrl+Shift+O); profiles and FSR still to do |
+| Hotkeys | Redline | P1 | Overlay done (Ctrl+Shift+O); in-game panel (Alt+R), profiles and FSR still to do |
 | Notifications ("FSR 4 available") | Redline service: foreground-window hook, FidelityFX DLLs next to the game's exe, topmost click-through window | Done | Replaces the Adrenalin in-game popup, which is drawn by the AMD Software overlay, not by the driver. Nothing is injected and the game's memory is never opened, so anti-cheat has nothing to object to. Says "available", not "active": confirming the upgrade would mean reading the game's module list. Not shown over exclusive fullscreen |
 | Import/export of all settings | Redline (JSON) | P1 | |
 | Multi-Plane Overlay toggle | Registry | P2 | Common fix for flicker/stutter |
