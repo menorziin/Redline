@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <cstdarg>
+#include <cstdlib>
 #include <cwchar>
 #include <cstdio>
 #include <filesystem>
@@ -59,6 +60,11 @@ struct App {
     fs::path dataDir;
     fs::path profilePath;
     fs::path pendingPath;
+    fs::path sessionPath;
+    // Profile version we already told the user about after a driver reset,
+    // so the notice is not repeated every few seconds.
+    fs::file_time_type resetNoticeFor{};
+    bool previousBootUnclean = false;
 };
 
 App g_app;
@@ -77,6 +83,8 @@ enum Str {
     S_APPLY_FAILED,
     S_RESET_DONE,
     S_NO_DRIVER,
+    S_DRIVER_RESET,
+    S_UNCLEAN,
     S_FSR_TITLE,
     S_FSR_UPSCALING,
     S_FSR_BOTH,
@@ -96,6 +104,8 @@ const wchar_t* const kEnglish[S_COUNT] = {
     L"Could not apply the profile.",
     L"Tuning reset to stock settings.",
     L"Could not talk to the AMD driver. Is the AMD display driver installed?",
+    L"The driver went back to factory settings, most likely after a crash or timeout. Your profile was not applied again: if you were testing an overclock or undervolt, back it off and apply again.",
+    L"Windows did not shut down normally last time, so your profile was not applied. If your tuning caused it, change it before applying again.",
     L"AMD FSR 4",
     L"Available in this game. Pick FSR 3.1 in the game's graphics options.",
     L"FSR 4 upscaling and ML frame generation are available in this game. Pick FSR 3.1 in the game's graphics options.",
@@ -114,6 +124,8 @@ const wchar_t* const kPortuguese[S_COUNT] = {
     L"Não foi possível aplicar o perfil.",
     L"Ajustes restaurados para o padrão de fábrica.",
     L"Não foi possível falar com o driver da AMD. O driver de vídeo da AMD está instalado?",
+    L"O driver voltou às configurações de fábrica, provavelmente depois de um travamento. Seu perfil não foi aplicado de novo: se estava testando overclock ou undervolt, alivie os valores antes de aplicar outra vez.",
+    L"O Windows não foi desligado normalmente da última vez, então seu perfil não foi aplicado. Se foram os seus ajustes que causaram isso, mude-os antes de aplicar de novo.",
     L"AMD FSR 4",
     L"Disponível neste jogo. Escolha o FSR 3.1 nas opções gráficas do jogo.",
     L"Upscaling FSR 4 e geração de quadros por ML disponíveis neste jogo. Escolha o FSR 3.1 nas opções gráficas do jogo.",
@@ -269,6 +281,37 @@ rl_status applyProfile()
     return rl_profile_apply(g_app.profilePath.c_str());
 }
 
+// Boot time in seconds since the epoch, to tell whether a marker file was
+// left by an earlier boot or by this one (the service restarted, e.g. by
+// the installer).
+long long bootTime()
+{
+    using namespace std::chrono;
+    const auto now = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
+    return now - static_cast<long long>(GetTickCount64() / 1000);
+}
+
+// A marker that lives while the session runs and is removed when Windows
+// shuts down normally. Finding one from an earlier boot means that boot
+// ended in a hard reset, a blue screen or a power cut.
+bool previousBootUnclean()
+{
+    bool unclean = false;
+    if (FILE* f = _wfopen(g_app.sessionPath.c_str(), L"rb")) {
+        long long stamp = 0;
+        if (fscanf(f, "%lld", &stamp) == 1)
+            unclean = std::llabs(stamp - bootTime()) > 120;
+        fclose(f);
+    }
+    std::error_code ec;
+    fs::create_directories(g_app.dataDir, ec);
+    if (FILE* f = _wfopen(g_app.sessionPath.c_str(), L"wb")) {
+        fprintf(f, "%lld\n", bootTime());
+        fclose(f);
+    }
+    return unclean;
+}
+
 // Crash guard: a marker file is written before applying the profile at
 // logon and removed once the system has run stably for a while. If the
 // marker is still there on the next logon, the last apply most likely
@@ -289,6 +332,11 @@ void startupApply()
              hasProfile() ? "present" : "missing", enabled);
         return;
     }
+    if (g_app.previousBootUnclean) {
+        slog(RL_LOG_WARN, "previous boot did not shut down cleanly, leaving GPU at stock");
+        notify(L"Redline", tr(S_UNCLEAN), NIIF_WARNING);
+        return;
+    }
     slog(RL_LOG_INFO, "startup: applying profile");
 
     fs::create_directories(g_app.dataDir, ec);
@@ -303,7 +351,13 @@ void startupApply()
         fs::remove(g_app.pendingPath, ec);
 }
 
-void watchTick()
+// Called every few seconds and after resume. Sleep and hibernation drop
+// custom tuning on their own, so after a resume the profile is put back.
+// Any other time the GPU is found at factory settings, the usual cause is
+// a driver timeout or crash, which is often the tuning itself (a too low
+// undervolt); putting it back would just crash again, so tell the user
+// instead, the way AMD Software does.
+void watchTick(bool afterResume = false)
 {
     if (!g_app.coreReady || !hasProfile())
         return;
@@ -324,6 +378,14 @@ void watchTick()
     int32_t needed = 0;
     if (rl_profile_needs_reapply(g_app.profilePath.c_str(), &needed) != RL_OK || !needed) {
         g_app.reapplyStreak = 0;
+        return;
+    }
+    if (!afterResume) {
+        if (g_app.resetNoticeFor != profileTime) {
+            g_app.resetNoticeFor = profileTime;
+            slog(RL_LOG_WARN, "GPU is back at factory settings outside a resume, likely a driver reset: not reapplying");
+            notify(L"Redline", tr(S_DRIVER_RESET), NIIF_WARNING);
+        }
         return;
     }
     ++g_app.reapplyStreak;
@@ -429,13 +491,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (wp) {
             std::error_code ec;
             fs::remove(g_app.pendingPath, ec);
+            fs::remove(g_app.sessionPath, ec);
             slog(RL_LOG_INFO, "session ending");
         }
         return 0;
     case WM_POWERBROADCAST:
         if (wp == PBT_APMRESUMEAUTOMATIC) {
             slog(RL_LOG_INFO, "resumed from sleep");
-            watchTick(); // Sleep often drops custom tuning.
+            watchTick(true); // Sleep often drops custom tuning.
         }
         return TRUE;
     case WM_DESTROY:
@@ -463,6 +526,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
     g_app.dataDir = appDataDir();
     g_app.profilePath = g_app.dataDir / L"profile.json";
     g_app.pendingPath = g_app.dataDir / L"apply.pending";
+    g_app.sessionPath = g_app.dataDir / L"session.running";
     loadLanguage(g_app.dataDir / L"settings.json");
     rl_log_open((g_app.dataDir / L"logs" / L"service.log").c_str(), "service");
     slog(RL_LOG_INFO, "service started%s", wcsstr(cmdLine, L"--startup") ? " (--startup)" : "");
@@ -486,6 +550,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
     if (!g_app.coreReady) {
         notify(L"Redline", tr(S_NO_DRIVER), NIIF_ERROR);
     } else {
+        g_app.previousBootUnclean = previousBootUnclean();
         startupApply();
         SetTimer(g_app.hwnd, kWatchTimer, kWatchIntervalMs, nullptr);
         redline::gameNotifySetText({tr(S_FSR_TITLE), tr(S_FSR_UPSCALING), tr(S_FSR_BOTH), tr(S_FSR_OFF)});
