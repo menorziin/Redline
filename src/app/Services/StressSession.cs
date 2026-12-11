@@ -81,16 +81,21 @@ public sealed class StressSession
 
     public void Stop()
     {
-        Stopped = true;
-        Save();
+        // Only a test that is still running counts as stopped; one that has
+        // just finished keeps its real result.
+        var helper = Helper();
+        if (helper is null)
+            return;
         try
         {
-            Helper()?.Kill();
+            helper.Kill();
+            Stopped = true;
+            Save();
             Log.Info($"stress test stopped by the user, pid {Pid}");
         }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            // Already finished.
+            // It finished in the meantime.
         }
     }
 

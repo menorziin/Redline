@@ -544,8 +544,13 @@ public sealed partial class TuningPage : Page
             string? timing = null;
             if (VramTimingBox.Visibility == Visibility.Visible && VramTimingBox.SelectedIndex >= 0)
             {
+                // ADLX has no "default timing" to compare with, and the stock
+                // one is not always Default (it can be Automatic), so the
+                // timing is kept when the user changed it or the saved
+                // profile already had one, like an absolute clock without a
+                // known default.
                 var t = _vramTimings[VramTimingBox.SelectedIndex];
-                if (t != VramTiming.Default)
+                if (t != v.Timing || _saved?.Tuning.Vram?.Timing is not null)
                     timing = TimingKey(t);
             }
             if (clock is not null || timing is not null)
