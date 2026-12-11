@@ -144,6 +144,7 @@ First `redline-probe` run on a driver-only install (RX 9060 XT, driver 26.11.2, 
 - Anti-Lag, Chill, Boost, Image Sharpening, Enhanced Sync, FRTC, AFMF and both FSR ML upgrade toggles report as supported.
 - Radeon Super Resolution fails with `ADLX_FAIL`. It is not yet clear whether that comes from the missing AMD Software or from the driver on RDNA 4.
 - Integer scaling reports as not supported, which is expected while GPU scaling is off.
+- **The ML FSR upscaling upgrade works with no AMD Software installed.** Turning it on from Redline's Graphics page upgraded Resident Evil 9, which shipped an older FSR 4 version, to the driver's version.
 - `AMDSoftwareVersion` still returns the package version (26.11.2), so the field cannot be used to tell whether AMD Software is installed.
 
 ## Driver-only caveats to verify with `redline-probe`
