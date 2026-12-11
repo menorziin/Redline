@@ -20,6 +20,9 @@ struct State {
     adlx::IADLX3DSettingsServicesPtr graphics;
 };
 
+// Stops the display list events (display.cpp); before ADLX goes away.
+void displayShutdown();
+
 inline State*& stateRef()
 {
     static State* s = nullptr;
