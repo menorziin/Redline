@@ -33,7 +33,10 @@ constexpr UINT WM_TRAY = WM_APP + 1;
 constexpr UINT_PTR kWatchTimer = 1;
 constexpr UINT_PTR kStableTimer = 2;
 constexpr UINT_PTR kSettingsTimer = 3;
-constexpr int kOverlayHotkey = 1; // Ctrl+Shift+O, as in AMD Software
+constexpr int kOverlayHotkey = 1;
+// Ctrl+Shift+O by default, as in AMD Software; the user can change it.
+constexpr UINT kDefaultHotkeyMods = MOD_CONTROL | MOD_SHIFT;
+constexpr UINT kDefaultHotkeyKey = 'O';
 constexpr UINT kWatchIntervalMs = 5000;
 // If the system survives this long after applying, the profile is
 // considered stable and the crash guard is cleared.
@@ -129,7 +132,7 @@ const wchar_t* const kEnglish[S_COUNT] = {
     L"Available in this game. Pick FSR 3.1 in the game's graphics options.",
     L"FSR 4 upscaling and ML frame generation are available in this game. Pick FSR 3.1 in the game's graphics options.",
     L"This game can use FSR 4. Turn on FSR 4 Upscaling in Redline \u203a Graphics.",
-    L"Show or hide overlay\tCtrl+Shift+O",
+    L"Show or hide overlay",
     L"FPS",
     L"GPU",
     L"GPU temp",
@@ -160,7 +163,7 @@ const wchar_t* const kPortuguese[S_COUNT] = {
     L"Disponível neste jogo. Escolha o FSR 3.1 nas opções gráficas do jogo.",
     L"Upscaling FSR 4 e geração de quadros por ML disponíveis neste jogo. Escolha o FSR 3.1 nas opções gráficas do jogo.",
     L"Este jogo pode usar o FSR 4. Ative o Upscaling FSR 4 em Redline \u203a Gráficos.",
-    L"Mostrar ou ocultar overlay\tCtrl+Shift+O",
+    L"Mostrar ou ocultar overlay",
     L"FPS",
     L"GPU",
     L"Temp. GPU",
@@ -235,6 +238,49 @@ void loadLanguage(const fs::path& settingsPath)
 // The overlay follows settings.json, checked once a second, so changes in
 // the app show up right away.
 fs::file_time_type g_settingsTime{};
+UINT g_hotkeyMods = 0, g_hotkeyKey = 0;
+bool g_hotkeyOk = false;
+
+// "Ctrl+Shift+O", with key names from the keyboard layout.
+std::wstring hotkeyName(UINT mods, UINT key)
+{
+    std::wstring name;
+    if (mods & MOD_CONTROL)
+        name += L"Ctrl+";
+    if (mods & MOD_ALT)
+        name += L"Alt+";
+    if (mods & MOD_SHIFT)
+        name += L"Shift+";
+    if (mods & MOD_WIN)
+        name += L"Win+";
+    wchar_t keyName[64] = {};
+    const LONG scan = static_cast<LONG>(MapVirtualKeyW(key, MAPVK_VK_TO_VSC)) << 16;
+    if (key >= VK_F1 && key <= VK_F24)
+        swprintf(keyName, 64, L"F%u", key - VK_F1 + 1);
+    else if (scan == 0 || GetKeyNameTextW(scan, keyName, 64) == 0)
+        swprintf(keyName, 64, L"0x%02X", key);
+    return name + keyName;
+}
+
+// Registers the overlay hotkey from settings and leaves the outcome in
+// overlay.status, where the app looks to tell the user a combination is
+// taken by another program.
+void applyHotkey(UINT mods, UINT key)
+{
+    if (mods == g_hotkeyMods && key == g_hotkeyKey)
+        return;
+    UnregisterHotKey(g_app.hwnd, kOverlayHotkey);
+    g_hotkeyMods = mods;
+    g_hotkeyKey = key;
+    g_hotkeyOk = RegisterHotKey(g_app.hwnd, kOverlayHotkey, mods | MOD_NOREPEAT, key) != FALSE;
+    if (!g_hotkeyOk)
+        slog(RL_LOG_WARN, "overlay hotkey mods=%u key=0x%02X is taken by another program", mods, key);
+    if (FILE* f = _wfopen((g_app.dataDir / L"overlay.status").c_str(), L"wb")) {
+        fprintf(f, "{ \"hotkey_mods\": %u, \"hotkey_key\": %u, \"hotkey_ok\": %s }\n", mods, key,
+                g_hotkeyOk ? "true" : "false");
+        fclose(f);
+    }
+}
 
 void loadOverlayConfig(bool force = false)
 {
@@ -258,6 +304,17 @@ void loadOverlayConfig(bool force = false)
     if (metrics != "\x01")
         config.metrics = redline::overlayParseMetrics(metrics.c_str());
     redline::overlaySetConfig(config);
+
+    // A key alone is only allowed for F1-F24, so typing never triggers it;
+    // anything else falls back to the default.
+    UINT mods = static_cast<UINT>(std::atoi(readSetting(path, "overlay_hotkey_mods", "-1").c_str()));
+    UINT key = static_cast<UINT>(std::atoi(readSetting(path, "overlay_hotkey_key", "0").c_str()));
+    const bool functionKey = key >= VK_F1 && key <= VK_F24;
+    if (key == 0 || mods > (MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN) || (mods == 0 && !functionKey)) {
+        mods = kDefaultHotkeyMods;
+        key = kDefaultHotkeyKey;
+    }
+    applyHotkey(mods, key);
 }
 
 // Read on every game launch, so turning it off in the app takes effect
@@ -507,7 +564,10 @@ void showMenu()
     AppendMenuW(menu, tuningFlags, ID_REAPPLY, tr(S_APPLY));
     AppendMenuW(menu, g_app.coreReady ? MF_STRING : MF_STRING | MF_GRAYED, ID_RESET, tr(S_RESET));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, g_app.coreReady ? MF_STRING : MF_STRING | MF_GRAYED, ID_OVERLAY, tr(S_OVERLAY_MENU));
+    std::wstring overlayItem = tr(S_OVERLAY_MENU);
+    if (g_hotkeyOk)
+        overlayItem += L"\t" + hotkeyName(g_hotkeyMods, g_hotkeyKey);
+    AppendMenuW(menu, g_app.coreReady ? MF_STRING : MF_STRING | MF_GRAYED, ID_OVERLAY, overlayItem.c_str());
     AppendMenuW(menu, MF_STRING | (autostartEnabled() ? MF_CHECKED : 0), ID_AUTOSTART, tr(S_AUTOSTART));
     AppendMenuW(menu, MF_STRING, ID_EXIT, tr(S_EXIT));
     SetMenuDefaultItem(menu, ID_OPEN, FALSE);
@@ -682,8 +742,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
         redline::overlayStart(instance, overlayText);
         loadOverlayConfig(true);
         SetTimer(g_app.hwnd, kSettingsTimer, 1000, nullptr);
-        if (!RegisterHotKey(g_app.hwnd, kOverlayHotkey, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 'O'))
-            slog(RL_LOG_WARN, "overlay hotkey Ctrl+Shift+O is taken by another program");
     }
 
     MSG msg;
