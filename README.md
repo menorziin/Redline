@@ -27,6 +27,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 - [ ] FSR: scan installed games and update FSR DLLs (with backup)
 - [ ] Per-game profiles
 - [ ] Real frametime and 1% lows in the overlay
+- [ ] CPU temperature through the PawnIO driver (optional)
 - [ ] In-game panel with quick settings
 - [x] FSR 4 notice when a game that supports it starts
 - [x] Performance overlay with the metrics you pick (FPS, GPU, VRAM, CPU, RAM)
