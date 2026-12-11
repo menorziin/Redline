@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Http;
 using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -35,12 +36,104 @@ public sealed partial class SettingsPage : Page
 
         AutostartSwitch.IsOn = Autostart.IsEnabled;
         GameNoticeSwitch.IsOn = AppSettings.Current.GameNotifications;
+        AutoUpdateSwitch.IsOn = AppSettings.Current.UpdateCheck;
         _loading = false;
+        ShowUpdate(Updater.Pending);
         UpdateServiceStatus();
 
         string version = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
         VersionText.Text = $"Redline {version.Split('+')[0]}";
+    }
+
+    // --- Updates --------------------------------------------------------
+
+    private void ShowUpdate(UpdateInfo? update)
+    {
+        UpdateProgress.Visibility = Visibility.Collapsed;
+        if (update is null)
+        {
+            UpdateStatus.Text = Updater.Checked ? Loc.Get("settings.updates.latest") : "";
+            InstallUpdateButton.Visibility = Visibility.Collapsed;
+            UpdateNotesScroll.Visibility = Visibility.Collapsed;
+            return;
+        }
+        UpdateStatus.Text = Loc.Format("settings.updates.available", update.Name);
+        InstallUpdateButton.Content = Loc.Get("settings.updates.install");
+        InstallUpdateButton.Visibility = Visibility.Visible;
+        InstallUpdateButton.IsEnabled = true;
+        UpdateNotes.Text = update.Notes.Trim();
+        UpdateNotesScroll.Visibility = string.IsNullOrWhiteSpace(update.Notes) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateStatus.Text = Loc.Get("settings.updates.checking");
+        try
+        {
+            ShowUpdate(await Updater.CheckNowAsync());
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException
+                                       or KeyNotFoundException or InvalidOperationException)
+        {
+            Log.Warn($"update check failed: {ex.Message}");
+            UpdateStatus.Text = Loc.Get("settings.updates.check_failed");
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (Updater.Pending is not { } update)
+            return;
+        // A release without the setup or its checksum: send to its page.
+        if (update.SetupUrl is null || update.SumsUrl is null)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(update.PageUrl) { UseShellExecute = true });
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                Log.Warn($"could not open {update.PageUrl}: {ex.Message}");
+            }
+            return;
+        }
+        InstallUpdateButton.IsEnabled = false;
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateProgress.Value = 0;
+        UpdateProgress.Visibility = Visibility.Visible;
+        UpdateStatus.Text = Loc.Get("settings.updates.downloading");
+        try
+        {
+            await Updater.DownloadAndRunAsync(update, new Progress<double>(v => UpdateProgress.Value = v));
+            // The setup closes the app anyway; leaving now avoids its prompt.
+            Application.Current.Exit();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException
+                                       or InvalidDataException or InvalidOperationException
+                                       or System.ComponentModel.Win32Exception)
+        {
+            Log.Warn($"update failed: {ex.Message}");
+            UpdateProgress.Visibility = Visibility.Collapsed;
+            UpdateStatus.Text = ex is InvalidDataException
+                ? Loc.Get("settings.updates.bad_checksum")
+                : Loc.Get("settings.updates.download_failed");
+            InstallUpdateButton.IsEnabled = true;
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private void AutoUpdateSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+            return;
+        AppSettings.Current.UpdateCheck = AutoUpdateSwitch.IsOn;
+        AppSettings.Save();
     }
 
     private void ThemeRadio_SelectionChanged(object sender, SelectionChangedEventArgs e)

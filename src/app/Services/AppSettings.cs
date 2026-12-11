@@ -35,6 +35,10 @@ public sealed class AppSettings
     [JsonPropertyName("overlay_hotkey_mods")] public int OverlayHotkeyMods { get; set; } = HotkeyMods;
     [JsonPropertyName("overlay_hotkey_key")] public int OverlayHotkeyKey { get; set; } = DefaultHotkeyKey;
 
+    // Updates: look for a new release when the app opens, at most once a day.
+    [JsonPropertyName("update_check")] public bool UpdateCheck { get; set; } = true;
+    [JsonPropertyName("last_update_check")] public DateTime? LastUpdateCheck { get; set; }
+
     private static string FilePath => Path.Combine(ProfileStore.DataDir, "settings.json");
 
     public static AppSettings Current { get; private set; } = new();

@@ -73,10 +73,6 @@ jobs:
           }
           Copy-Item LICENSE $env:PACKAGE_DIR
 
-      - name: Portable zip
-        shell: pwsh
-        run: Compress-Archive -Path "$env:PACKAGE_DIR\*" -DestinationPath "out/Redline-${{ steps.version.outputs.full }}-portable.zip"
-
       - name: Installer
         shell: pwsh
         run: |
@@ -89,17 +85,12 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Redline-${{ steps.version.outputs.full }}-portable
-          path: out/Redline-*-portable.zip
-
-      - uses: actions/upload-artifact@v4
-        with:
           name: Redline-${{ steps.version.outputs.full }}-setup
           path: out/Redline-*-setup.exe
 
       # On a version tag, or when run by hand with "release" checked, publish
-      # a GitHub release with the installer and the zip attached as they are
-      # (artifacts above always come zipped). Run by hand, the tag is created
+      # a GitHub release with the installer attached as it is (artifacts
+      # above always come zipped). Run by hand, the tag is created
       # on this commit.
       - name: Release
         if: github.ref_type == 'tag' || inputs.release
@@ -108,9 +99,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v${{ steps.version.outputs.full }}"
+          # Checksums for the in-app updater, which refuses a download that
+          # doesn't match. Same format as sha256sum: "<hash>  <name>".
+          $setup = "Redline-${{ steps.version.outputs.full }}-setup.exe"
+          "{0}  {1}" -f (Get-FileHash "out/$setup" -Algorithm SHA256).Hash.ToLowerInvariant(), $setup |
+            Set-Content -Encoding ascii out/SHA256SUMS.txt
           gh release create $tag `
-            "out/Redline-${{ steps.version.outputs.full }}-setup.exe" `
-            "out/Redline-${{ steps.version.outputs.full }}-portable.zip" `
+            "out/$setup" `
+            out/SHA256SUMS.txt `
             --target "${{ github.sha }}" `
             --title "Redline ${{ steps.version.outputs.full }}" --notes-file "docs/releases/$tag.md"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

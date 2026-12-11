@@ -189,6 +189,17 @@
   "settings.theme.light": "Claro",
   "settings.theme.system": "Usar o tema do Windows",
   "settings.title": "Configurações",
+  "settings.updates": "Atualizações",
+  "settings.updates.auto": "Verificar automaticamente (uma vez por dia)",
+  "settings.updates.available": "Redline {0} disponível.",
+  "settings.updates.bad_checksum": "O arquivo baixado não confere com o publicado, então não foi instalado. Tente de novo.",
+  "settings.updates.check": "Verificar atualizações",
+  "settings.updates.check_failed": "Não foi possível verificar agora. Confira a conexão e tente de novo.",
+  "settings.updates.checking": "Verificando…",
+  "settings.updates.download_failed": "Não foi possível baixar a atualização. Tente de novo mais tarde.",
+  "settings.updates.downloading": "Baixando a atualização…",
+  "settings.updates.install": "Baixar e instalar",
+  "settings.updates.latest": "Você está na versão mais recente.",
   "stress.confirm.message": "A GPU vai trabalhar em carga máxima por {0} min. Você pode parar o teste a qualquer momento. Salve o que estiver fazendo em outros apps antes.",
   "stress.confirm.start": "Iniciar",
   "stress.confirm.title": "Iniciar o teste de estresse?",
@@ -267,5 +278,6 @@
   "tuning.warning.title": "Use por sua conta e risco",
   "tuning.zero_rpm": "Zero RPM",
   "tuning.zero_rpm.off": "Ventoinhas sempre girando",
-  "tuning.zero_rpm.on": "Ventoinhas param com carga baixa"
+  "tuning.zero_rpm.on": "Ventoinhas param com carga baixa",
+  "update.banner.view": "Ver"
 }

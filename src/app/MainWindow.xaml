@@ -58,7 +58,19 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
-            <Frame x:Name="ContentFrame" />
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <!-- Shown when the daily check finds a new release. -->
+                <InfoBar x:Name="UpdateBar" Severity="Informational" IsClosable="True" Margin="16,8,16,0">
+                    <InfoBar.ActionButton>
+                        <Button Content="{l:Str Key=update.banner.view}" Click="UpdateBarView_Click" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+                <Frame x:Name="ContentFrame" Grid.Row="1" />
+            </Grid>
         </NavigationView>
     </Grid>
 </Window>

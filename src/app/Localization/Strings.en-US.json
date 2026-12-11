@@ -189,6 +189,17 @@
   "settings.theme.light": "Light",
   "settings.theme.system": "Use Windows theme",
   "settings.title": "Settings",
+  "settings.updates": "Updates",
+  "settings.updates.auto": "Check automatically (once a day)",
+  "settings.updates.available": "Redline {0} is available.",
+  "settings.updates.bad_checksum": "The downloaded file doesn't match the published one, so it wasn't installed. Try again.",
+  "settings.updates.check": "Check for updates",
+  "settings.updates.check_failed": "Couldn't check right now. Check your connection and try again.",
+  "settings.updates.checking": "Checking…",
+  "settings.updates.download_failed": "Couldn't download the update. Try again later.",
+  "settings.updates.downloading": "Downloading the update…",
+  "settings.updates.install": "Download and install",
+  "settings.updates.latest": "You're on the latest version.",
   "stress.confirm.message": "The GPU will run at full load for {0} min. You can stop the test at any time. Save your work in other apps first.",
   "stress.confirm.start": "Start",
   "stress.confirm.title": "Start the stress test?",
@@ -267,5 +278,6 @@
   "tuning.warning.title": "Use at your own risk",
   "tuning.zero_rpm": "Zero RPM",
   "tuning.zero_rpm.off": "Fans always spin",
-  "tuning.zero_rpm.on": "Fans stop at low load"
+  "tuning.zero_rpm.on": "Fans stop at low load",
+  "update.banner.view": "View"
 }

@@ -31,6 +31,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 - [ ] CPU temperature through the PawnIO driver (optional)
 - [ ] In-game panel with quick settings
 - [x] FSR 4 notice when a game that supports it starts
+- [x] Updates from inside the app (Settings › Updates)
 - [x] Performance overlay with the metrics you pick (FPS, GPU, VRAM, CPU, RAM)
 
 ## Components
@@ -44,10 +45,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 
 ## Download
 
-Get the latest version from [Releases](https://github.com/menorziin/Redline/releases):
-
-- `Redline-<version>-setup.exe`: installer (per-user by default, can install for all users)
-- `Redline-<version>-portable.zip`: extract anywhere and run `Redline.exe`
+Get `Redline-<version>-setup.exe` from [Releases](https://github.com/menorziin/Redline/releases). It installs for your user by default and can install for all users. After that, Redline updates itself from **Settings › Updates**.
 
 Development builds of every commit are on the **Build** workflow (Actions tab).
 

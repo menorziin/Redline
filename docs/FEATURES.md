@@ -175,3 +175,9 @@ First `redline-probe` run on a driver-only install (RX 9060 XT, driver 26.11.2, 
 4. **FSR**: driver toggles, game scanner, DLL updater with backup, launch notifications.
 5. **Per-game profiles** through ADL application profiles.
 6. **Polish**: hotkeys, metric logging, driver update check, overlay.
+
+## Updates
+
+| Feature | Source | Priority | Notes |
+|---|---|---|---|
+| In-app updater | GitHub Releases API (`releases/latest`) | Done | Only published releases: drafts, pre-releases and Actions builds are never offered. Checks at most once a day when the app opens (can be turned off) or on demand in Settings. The installed app downloads the setup, verifies it against `SHA256SUMS.txt` published with the release, runs it with `/SILENT /UPDATE=1` (which restarts the service and the app, not elevated) and quits |

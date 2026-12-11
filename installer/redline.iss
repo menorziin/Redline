@@ -65,12 +65,22 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 [Run]
 Filename: "{app}\redline-service.exe"; Parameters: "--startup"; Flags: nowait skipifsilent; Tasks: autostart
 Filename: "{app}\Redline.exe"; Description: "{cm:LaunchProgram,Redline}"; Flags: nowait postinstall skipifsilent
+; Started from the app's updater (/SILENT /UPDATE=1): bring back what was running.
+; runasoriginaluser: not elevated, even when updating an install for all users.
+Filename: "{app}\redline-service.exe"; Parameters: "--startup"; Flags: nowait runasoriginaluser; Tasks: autostart; Check: IsUpdate
+Filename: "{app}\Redline.exe"; Flags: nowait runasoriginaluser; Check: IsUpdate
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM redline-service.exe /F"; Flags: runhidden; RunOnceId: "StopService"
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM Redline.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
 
 [Code]
+// True when the in-app updater started this setup.
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;
+
 // The service is not registered with Restart Manager, so stop it before
 // copying files over a running install.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -79,5 +89,9 @@ var
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM redline-service.exe /F', '', SW_HIDE,
        ewWaitUntilTerminated, ResultCode);
+  // The updater quits the app itself; this covers it still closing.
+  if IsUpdate then
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM Redline.exe /F', '', SW_HIDE,
+         ewWaitUntilTerminated, ResultCode);
   Result := '';
 end;

@@ -61,6 +61,25 @@
                 </StackPanel>
             </Border>
 
+            <!-- Updates -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{l:Str Key=settings.updates}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="CheckUpdatesButton" Content="{l:Str Key=settings.updates.check}" Click="CheckUpdates_Click" />
+                        <Button x:Name="InstallUpdateButton" Style="{StaticResource AccentButtonStyle}"
+                                Click="InstallUpdate_Click" Visibility="Collapsed" />
+                    </StackPanel>
+                    <ProgressBar x:Name="UpdateProgress" Maximum="1" Visibility="Collapsed" />
+                    <ScrollViewer x:Name="UpdateNotesScroll" MaxHeight="220" Visibility="Collapsed">
+                        <TextBlock x:Name="UpdateNotes" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap"
+                                   IsTextSelectionEnabled="True" />
+                    </ScrollViewer>
+                    <ToggleSwitch x:Name="AutoUpdateSwitch" Header="{l:Str Key=settings.updates.auto}" Toggled="AutoUpdateSwitch_Toggled" />
+                </StackPanel>
+            </Border>
+
             <!-- About -->
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel Spacing="8">
