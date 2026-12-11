@@ -54,7 +54,7 @@ uint32_t overlayParseMetrics(const char* list);
 void overlayStart(HINSTANCE instance, const OverlayText& text);
 void overlaySetConfig(const OverlayConfig& config);
 // Hotkey: hides or shows the overlay without changing the saved setting,
-// until the setting is changed or the game in front changes.
+// until the setting is changed (or, in "Games" mode, the window in front).
 void overlayToggle();
 // Where the overlay is on screen, if it is showing on that monitor, so
 // the FSR 4 notice can stay clear of it.

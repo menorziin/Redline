@@ -129,10 +129,13 @@ bool visible()
         return false;
     HWND front = GetForegroundWindow();
     if (front != g.lastFront) {
-        // A different window in front: the hotkey's last choice was about
-        // the previous one.
+        // In "Games" mode the hotkey's choice was about the game that was
+        // in front; a different window starts over. In the other modes it
+        // stands until pressed again, so showing it from the desktop does
+        // not undo itself at the next click elsewhere.
         g.lastFront = front;
-        g.sessionVisible.reset();
+        if (g.config.mode == OverlayMode::Games)
+            g.sessionVisible.reset();
     }
     if (g.sessionVisible)
         return *g.sessionVisible;
