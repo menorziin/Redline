@@ -65,6 +65,10 @@ struct App {
     // so the notice is not repeated every few seconds.
     fs::file_time_type resetNoticeFor{};
     bool previousBootUnclean = false;
+    // When the PC last woke up. The driver sometimes drops tuning a little
+    // after the resume notice, so a reset found shortly after still counts
+    // as caused by sleep.
+    ULONGLONG resumedAt = 0;
 };
 
 App g_app;
@@ -281,32 +285,57 @@ rl_status applyProfile()
     return rl_profile_apply(g_app.profilePath.c_str());
 }
 
-// Boot time in seconds since the epoch, to tell whether a marker file was
-// left by an earlier boot or by this one (the service restarted, e.g. by
-// the installer).
-long long bootTime()
+// Something that tells this boot apart from the previous one, to know
+// whether a marker file was left by an earlier boot or by this one (the
+// service restarted, e.g. by the installer). Windows counts boots in
+// BootId. The fallback, boot time from the clock, can drift by hours when
+// the clock is fixed after startup (common when dual booting Linux, which
+// keeps the hardware clock in UTC), so it only counts a large gap.
+std::string bootIdentity()
 {
+    DWORD bootId = 0;
+    DWORD size = sizeof(bootId);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE,
+                     L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters",
+                     L"BootId", RRF_RT_REG_DWORD, nullptr, &bootId, &size) == ERROR_SUCCESS)
+        return "boot " + std::to_string(bootId);
     using namespace std::chrono;
     const auto now = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
-    return now - static_cast<long long>(GetTickCount64() / 1000);
+    return "time " + std::to_string(now - static_cast<long long>(GetTickCount64() / 1000));
 }
 
-// A marker that lives while the session runs and is removed when Windows
-// shuts down normally. Finding one from an earlier boot means that boot
-// ended in a hard reset, a blue screen or a power cut.
+bool sameBoot(const std::string& a, const std::string& b)
+{
+    if (a.rfind("time ", 0) == 0 && b.rfind("time ", 0) == 0) {
+        // Same boot unless the boot times are further apart than any clock
+        // correction (a day), or the uptime would not fit.
+        const long long ta = std::atoll(a.c_str() + 5), tb = std::atoll(b.c_str() + 5);
+        return std::llabs(ta - tb) < 24 * 3600;
+    }
+    return a == b;
+}
+
+// A marker that lives while the service runs and is removed when it exits
+// normally or Windows shuts down. Finding one from an earlier boot means
+// that boot ended in a hard reset, a blue screen or a power cut.
 bool previousBootUnclean()
 {
+    const std::string current = bootIdentity();
     bool unclean = false;
     if (FILE* f = _wfopen(g_app.sessionPath.c_str(), L"rb")) {
-        long long stamp = 0;
-        if (fscanf(f, "%lld", &stamp) == 1)
-            unclean = std::llabs(stamp - bootTime()) > 120;
+        char buf[64] = {};
+        if (fgets(buf, sizeof(buf), f)) {
+            std::string stored(buf);
+            while (!stored.empty() && (stored.back() == '\n' || stored.back() == '\r'))
+                stored.pop_back();
+            unclean = !stored.empty() && !sameBoot(stored, current);
+        }
         fclose(f);
     }
     std::error_code ec;
     fs::create_directories(g_app.dataDir, ec);
     if (FILE* f = _wfopen(g_app.sessionPath.c_str(), L"wb")) {
-        fprintf(f, "%lld\n", bootTime());
+        fprintf(f, "%s\n", current.c_str());
         fclose(f);
     }
     return unclean;
@@ -361,6 +390,9 @@ void watchTick(bool afterResume = false)
 {
     if (!g_app.coreReady || !hasProfile())
         return;
+    constexpr ULONGLONG kResumeGraceMs = 120000;
+    if (g_app.resumedAt != 0 && GetTickCount64() - g_app.resumedAt < kResumeGraceMs)
+        afterResume = true;
     if (GetTickCount64() - g_app.lastReapply < kReapplyCooldownMs)
         return;
     std::error_code ec;
@@ -502,14 +534,20 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_POWERBROADCAST:
         if (wp == PBT_APMRESUMEAUTOMATIC) {
             slog(RL_LOG_INFO, "resumed from sleep");
+            g_app.resumedAt = GetTickCount64();
             watchTick(true); // Sleep often drops custom tuning.
         }
         return TRUE;
-    case WM_DESTROY:
+    case WM_DESTROY: {
+        // Exiting from the tray is a clean end too; without this the next
+        // boot would read the leftover marker as a crash.
+        std::error_code ec;
+        fs::remove(g_app.sessionPath, ec);
         KillTimer(hwnd, kWatchTimer);
         Shell_NotifyIconW(NIM_DELETE, &g_app.icon);
         PostQuitMessage(0);
         return 0;
+    }
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
