@@ -19,6 +19,10 @@ public sealed class AppSettings
     // Read by the service, which draws the overlay. Metrics are names joined
     // by commas, in the service's terms (overlay.cpp).
     [JsonPropertyName("overlay_enabled")] public bool OverlayEnabled { get; set; }
+    // "off", "games" (while a game fills the screen) or "always". Missing in
+    // settings from before the mode existed: then overlay_enabled means
+    // "games".
+    [JsonPropertyName("overlay_mode")] public string? OverlayMode { get; set; }
     [JsonPropertyName("overlay_position")] public string OverlayPosition { get; set; } = "top_left";
     [JsonPropertyName("overlay_metrics")] public string OverlayMetrics { get; set; } = "fps,gpu_usage,gpu_temp,vram,cpu_usage,ram";
 

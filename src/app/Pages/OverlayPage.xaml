@@ -15,7 +15,9 @@
             <!-- On/off and where -->
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel Spacing="12">
-                    <ToggleSwitch x:Name="EnabledSwitch" Header="{l:Str Key=overlay.enabled}" Toggled="EnabledSwitch_Toggled" />
+                    <ComboBox x:Name="ModeBox" Header="{l:Str Key=overlay.mode}" MinWidth="240"
+                              SelectionChanged="ModeBox_SelectionChanged" />
+                    <TextBlock x:Name="ModeHint" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
                     <ComboBox x:Name="PositionBox" Header="{l:Str Key=overlay.position}" MinWidth="240"
                               SelectionChanged="PositionBox_SelectionChanged" />
                     <StackPanel Spacing="4">
@@ -55,6 +57,7 @@
                     <TextBlock Text="{l:Str Key=overlay.notes}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                     <TextBlock Text="{l:Str Key=overlay.note.fps}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
                     <TextBlock Text="{l:Str Key=overlay.note.fullscreen}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
+                    <TextBlock Text="{l:Str Key=overlay.note.admin}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
                     <TextBlock Text="{l:Str Key=overlay.note.cpu_temp}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
                     <TextBlock Text="{l:Str Key=overlay.note.service}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
                 </StackPanel>

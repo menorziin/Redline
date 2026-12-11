@@ -20,6 +20,8 @@ public sealed partial class OverlayPage : Page
 
     private static readonly string[] Positions = ["top_left", "top_right", "bottom_left", "bottom_right"];
 
+    private static readonly string[] Modes = ["off", "games", "always"];
+
     private readonly List<(string Name, CheckBox Box)> _checks = [];
     private bool _loading;
     private bool _capturing;
@@ -33,7 +35,12 @@ public sealed partial class OverlayPage : Page
     {
         _loading = true;
         var settings = AppSettings.Current;
-        EnabledSwitch.IsOn = settings.OverlayEnabled;
+        ModeBox.Items.Clear();
+        foreach (var m in Modes)
+            ModeBox.Items.Add(Loc.Get($"overlay.mode.{m}"));
+        string mode = settings.OverlayMode ?? (settings.OverlayEnabled ? "games" : "off");
+        ModeBox.SelectedIndex = Math.Max(Array.IndexOf(Modes, mode), 0);
+        UpdateModeHint();
 
         PositionBox.Items.Clear();
         foreach (var p in Positions)
@@ -207,12 +214,23 @@ public sealed partial class OverlayPage : Page
         HotkeyBar.IsOpen = true;
     }
 
-    private void EnabledSwitch_Toggled(object sender, RoutedEventArgs e)
+    private void ModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (ModeBox.SelectedIndex < 0)
+            return;
+        UpdateModeHint();
         if (_loading)
             return;
-        AppSettings.Current.OverlayEnabled = EnabledSwitch.IsOn;
+        string mode = Modes[ModeBox.SelectedIndex];
+        AppSettings.Current.OverlayMode = mode;
+        AppSettings.Current.OverlayEnabled = mode != "off"; // what older services read
         AppSettings.Save();
+    }
+
+    private void UpdateModeHint()
+    {
+        string mode = Modes[Math.Max(ModeBox.SelectedIndex, 0)];
+        ModeHint.Text = Loc.Get($"overlay.mode.{mode}.desc");
     }
 
     private void PositionBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
