@@ -3,7 +3,6 @@
 #include "redline/redline.h"
 
 #include <cstring>
-#include <mutex>
 
 #include "core_state.h"
 #include "log.h"
@@ -17,25 +16,6 @@ namespace {
 
 using redline::fromAdlx;
 
-// GetDisplays can keep returning the list from startup, so a monitor
-// turned on later didn't show up until restart. The list-changed event
-// carries the new list: keep the latest one and use it instead.
-std::mutex g_listLock;
-IADLXDisplayListPtr g_list;
-IADLXDisplayChangedHandlingPtr g_events;
-
-class ListWatch final : public IADLXDisplayListChangedListener {
-public:
-    adlx_bool ADLX_STD_CALL OnDisplayListChanged(IADLXDisplayList* list) override
-    {
-        std::lock_guard lock(g_listLock);
-        g_list = list;
-        redline::log(RL_LOG_INFO, "display list changed: %u display(s)", list ? list->Size() : 0u);
-        return true;
-    }
-};
-ListWatch g_watch;
-
 rl_status displayServices(IADLXDisplayServicesPtr& svc)
 {
     redline::State* s = redline::state();
@@ -44,43 +24,23 @@ rl_status displayServices(IADLXDisplayServicesPtr& svc)
     ADLX_RESULT res = s->session->system()->GetDisplaysServices(&svc);
     if (ADLX_FAILED(res) || svc == nullptr)
         return ADLX_FAILED(res) ? fromAdlx(res) : RL_E_NOT_SUPPORTED;
-    // Once per session: start listening for monitors coming and going.
-    if (g_events == nullptr && ADLX_SUCCEEDED(svc->GetDisplayChangedHandling(&g_events)) && g_events != nullptr) {
-        if (ADLX_FAILED(g_events->AddDisplayListEventListener(&g_watch)))
-            redline::log(RL_LOG_WARN, "display list events unavailable");
-    }
     return RL_OK;
 }
 
-// The newest display list: the one from the last change event, or ADLX's.
-rl_status currentList(IADLXDisplayServicesPtr& svc, IADLXDisplayListPtr& list)
+// The list is fetched on every call so plugging a monitor in or out
+// never leaves us holding a stale display.
+rl_status displayAt(int32_t index, IADLXDisplayServicesPtr& svc, IADLXDisplayPtr& display)
 {
     rl_status st = displayServices(svc);
     if (st != RL_OK)
         return st;
-    {
-        std::lock_guard lock(g_listLock);
-        list = g_list;
-    }
-    if (list != nullptr)
-        return RL_OK;
+    IADLXDisplayListPtr list;
     ADLX_RESULT res = svc->GetDisplays(&list);
     if (ADLX_FAILED(res) || list == nullptr)
         return ADLX_FAILED(res) ? fromAdlx(res) : RL_E_NOT_SUPPORTED;
-    return RL_OK;
-}
-
-// Looked up on every call, never kept, so a monitor turned on or off
-// never leaves us holding a stale display.
-rl_status displayAt(int32_t index, IADLXDisplayServicesPtr& svc, IADLXDisplayPtr& display)
-{
-    IADLXDisplayListPtr list;
-    rl_status st = currentList(svc, list);
-    if (st != RL_OK)
-        return st;
     if (index < 0 || static_cast<adlx_uint>(index) >= list->Size())
         return RL_E_INVALID_ARG;
-    ADLX_RESULT res = list->At(list->Begin() + static_cast<adlx_uint>(index), &display);
+    res = list->At(list->Begin() + static_cast<adlx_uint>(index), &display);
     if (ADLX_FAILED(res) || display == nullptr)
         return ADLX_FAILED(res) ? fromAdlx(res) : RL_E_NOT_SUPPORTED;
     return RL_OK;
@@ -168,20 +128,6 @@ rl_status customColor(int32_t index, IADLXDisplayCustomColorPtr& out)
 
 } // namespace
 
-namespace redline {
-
-// Called by rl_shutdown while ADLX is still up.
-void displayShutdown()
-{
-    if (g_events != nullptr)
-        g_events->RemoveDisplayListEventListener(&g_watch);
-    g_events = nullptr;
-    std::lock_guard lock(g_listLock);
-    g_list = nullptr;
-}
-
-} // namespace redline
-
 extern "C" {
 
 RL_API rl_status rl_display_count(int32_t* count)
@@ -190,12 +136,13 @@ RL_API rl_status rl_display_count(int32_t* count)
         return RL_E_INVALID_ARG;
     *count = 0;
     IADLXDisplayServicesPtr svc;
-    IADLXDisplayListPtr list;
-    rl_status st = currentList(svc, list);
+    rl_status st = displayServices(svc);
     if (st != RL_OK)
         return st;
-    *count = static_cast<int32_t>(list->Size());
-    return RL_OK;
+    adlx_uint n = 0;
+    ADLX_RESULT res = svc->GetNumberOfDisplays(&n);
+    *count = static_cast<int32_t>(n);
+    return fromAdlx(res);
 }
 
 RL_API rl_status rl_display_name(int32_t display, char* buf, int32_t len)

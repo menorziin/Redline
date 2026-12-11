@@ -47,6 +47,7 @@ public sealed partial class DisplayPage : Page
     private readonly DispatcherQueueTimer _watchTimer;
     private List<string> _labels = [];
     private bool _confirming;
+    private bool _restartDue;
     private int _display;
     private bool _updating;
 
@@ -73,6 +74,10 @@ public sealed partial class DisplayPage : Page
             return;
         }
 
+        // Monitors turned on or off while away from this page.
+        _restartDue = false;
+        if (Gpu.MonitorsChanged && !RestartSession())
+            return;
         LoadDisplays();
         _watchTimer.Start();
     }
@@ -157,9 +162,40 @@ public sealed partial class DisplayPage : Page
         // the list is checked again once it's settled.
         if (_confirming)
             return;
+        // A monitor turned on or off: start a fresh driver session on the
+        // next check, giving the driver a moment to set it up.
+        if (Gpu.MonitorsChanged)
+        {
+            if (!_restartDue)
+            {
+                _restartDue = true;
+                return;
+            }
+            _restartDue = false;
+            if (!RestartSession())
+                return;
+        }
         var labels = CurrentDisplays();
         if (!labels.SequenceEqual(_labels))
             ShowDisplays(labels);
+    }
+
+    private bool RestartSession()
+    {
+        // Color changes still waiting go out before the monitors are
+        // numbered again.
+        if (_colorTimer.IsRunning)
+        {
+            _colorTimer.Stop();
+            CommitColors();
+        }
+        if (Gpu.Restart())
+            return true;
+        _watchTimer.Stop();
+        ShowStatus(InfoBarSeverity.Error, Loc.Get("common.no_gpu"), Gpu.StatusName(Gpu.InitStatus));
+        Sections.Visibility = Visibility.Collapsed;
+        DisplayBox.Visibility = Visibility.Collapsed;
+        return false;
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)

@@ -210,7 +210,6 @@ RL_API void rl_shutdown(void)
     // Interfaces must be released before the session terminates ADLX.
     if (!g_state)
         return;
-    redline::displayShutdown();
     g_state->gpus.clear();
     g_state->tuning = nullptr;
     g_state->perf = nullptr;

@@ -57,6 +57,7 @@ public static class Gpu
                     return false;
                 }
                 InitStatus = rl_init();
+                _sessionMonitors = GetSystemMetrics(SmCMonitors);
             }
             catch (DllNotFoundException)
             {
@@ -102,6 +103,31 @@ public static class Gpu
                 return false;
         }
         return true;
+    }
+
+    // The driver keeps the monitor list it saw when the session started, so
+    // a monitor turned on or off later only shows after a fresh session.
+    // Windows does notice, so its count tells when one is needed.
+    private static int _sessionMonitors;
+
+    public static bool MonitorsChanged => GetSystemMetrics(SmCMonitors) != _sessionMonitors;
+
+    private const int SmCMonitors = 80;
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
+
+    // Starts over with a fresh driver session, as reopening the app would.
+    public static bool Restart()
+    {
+        lock (Lock)
+        {
+            if (IsReady)
+                rl_shutdown();
+            IsReady = false;
+            Log.Info("restarting the driver session");
+            return Initialize();
+        }
     }
 
     public static void Shutdown()
