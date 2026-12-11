@@ -70,8 +70,21 @@ public sealed partial class DisplayPage : Page
         _updating = true;
         DisplayBox.Items.Clear();
         int count = Gpu.DisplayCount();
+        var names = Enumerable.Range(0, count)
+            .Select(i => Gpu.DisplayName(i) is { Length: > 0 } name ? name : Loc.Format("display.monitor_n", i + 1))
+            .ToList();
         for (int i = 0; i < count; i++)
-            DisplayBox.Items.Add(Gpu.DisplayName(i) is { Length: > 0 } name ? name : Loc.Format("display.monitor_n", i + 1));
+        {
+            // Two monitors of the same model show the same name; tell them
+            // apart by resolution and connector.
+            string label = names[i];
+            if (names.Count(n => n == label) > 1 && Gpu.GetDisplayInfo(i) is { } info)
+            {
+                string connector = ConnectorName(info.Connector);
+                label += $" · {info.Width}×{info.Height}" + (connector.Length > 0 ? $" · {connector}" : "");
+            }
+            DisplayBox.Items.Add(label);
+        }
         DisplayBox.Visibility = count > 1 ? Visibility.Visible : Visibility.Collapsed;
         _display = Math.Clamp(_display, 0, Math.Max(count - 1, 0));
         DisplayBox.SelectedIndex = count > 0 ? _display : -1;
