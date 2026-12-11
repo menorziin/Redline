@@ -44,6 +44,9 @@ public sealed partial class DisplayPage : Page
     private Border? _colorCard;
     private readonly DispatcherQueueTimer _colorTimer;
     private readonly HashSet<Slider> _dirtyColors = [];
+    private readonly DispatcherQueueTimer _watchTimer;
+    private List<string> _labels = [];
+    private bool _confirming;
     private int _display;
     private bool _updating;
 
@@ -54,6 +57,9 @@ public sealed partial class DisplayPage : Page
         _colorTimer.Interval = TimeSpan.FromMilliseconds(300);
         _colorTimer.IsRepeating = false;
         _colorTimer.Tick += (_, _) => CommitColors();
+        _watchTimer = DispatcherQueue.CreateTimer();
+        _watchTimer.Interval = TimeSpan.FromSeconds(2);
+        _watchTimer.Tick += (_, _) => WatchDisplays();
         Build();
     }
 
@@ -67,12 +73,19 @@ public sealed partial class DisplayPage : Page
             return;
         }
 
-        _updating = true;
-        DisplayBox.Items.Clear();
+        LoadDisplays();
+        _watchTimer.Start();
+    }
+
+    // Labels of the monitors as listed now; a change means one was turned
+    // on, off, plugged or unplugged.
+    private List<string> CurrentDisplays()
+    {
         int count = Gpu.DisplayCount();
         var names = Enumerable.Range(0, count)
             .Select(i => Gpu.DisplayName(i) is { Length: > 0 } name ? name : Loc.Format("display.monitor_n", i + 1))
             .ToList();
+        var labels = new List<string>(count);
         for (int i = 0; i < count; i++)
         {
             // Two monitors of the same model show the same name; tell them
@@ -83,10 +96,33 @@ public sealed partial class DisplayPage : Page
                 string connector = ConnectorName(info.Connector);
                 label += $" · {info.Width}×{info.Height}" + (connector.Length > 0 ? $" · {connector}" : "");
             }
-            DisplayBox.Items.Add(label);
+            labels.Add(label);
         }
+        return labels;
+    }
+
+    private void LoadDisplays() => ShowDisplays(CurrentDisplays());
+
+    private void ShowDisplays(List<string> labels)
+    {
+        // Color changes still waiting go to the monitor they were made on.
+        if (_colorTimer.IsRunning)
+        {
+            _colorTimer.Stop();
+            CommitColors();
+        }
+        // Keep the chosen monitor selected if it's still there.
+        string? chosen = _display < _labels.Count ? _labels[_display] : null;
+        _labels = labels;
+        int count = labels.Count;
+
+        _updating = true;
+        DisplayBox.Items.Clear();
+        foreach (string label in labels)
+            DisplayBox.Items.Add(label);
         DisplayBox.Visibility = count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        _display = Math.Clamp(_display, 0, Math.Max(count - 1, 0));
+        int kept = chosen is null ? -1 : labels.IndexOf(chosen);
+        _display = kept >= 0 ? kept : Math.Clamp(_display, 0, Math.Max(count - 1, 0));
         DisplayBox.SelectedIndex = count > 0 ? _display : -1;
         _updating = false;
 
@@ -96,11 +132,27 @@ public sealed partial class DisplayPage : Page
             Sections.Visibility = Visibility.Collapsed;
             return;
         }
+        StatusBar.IsOpen = false;
+        Sections.Visibility = Visibility.Visible;
         RefreshAll();
+    }
+
+    // Monitors turned on or off while the page is open show up without
+    // leaving it.
+    private void WatchDisplays()
+    {
+        // A change waiting to be kept or reverted must stay on its monitor;
+        // the list is checked again once it's settled.
+        if (_confirming)
+            return;
+        var labels = CurrentDisplays();
+        if (!labels.SequenceEqual(_labels))
+            ShowDisplays(labels);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
+        _watchTimer.Stop();
         if (_colorTimer.IsRunning)
         {
             _colorTimer.Stop();
@@ -420,21 +472,27 @@ public sealed partial class DisplayPage : Page
         if (_updating || row.Box.SelectedIndex < 0)
             return;
         int value = row.Values[row.Box.SelectedIndex];
-        int previous = Gpu.GetDisplayChoice(_display, row.Choice).Value;
+        int display = _display;
+        int previous = Gpu.GetDisplayChoice(display, row.Choice).Value;
         if (value == previous)
             return;
+        _confirming = true;
         try
         {
-            Gpu.SetDisplayChoice(_display, row.Choice, value);
+            Gpu.SetDisplayChoice(display, row.Choice, value);
             StatusBar.IsOpen = false;
             // A wrong color depth or pixel format can leave the screen
             // black, so ask to keep it and go back on its own otherwise.
             if (row.Choice != DisplayChoice.ScalingMode && !await KeepChangesAsync())
-                Gpu.SetDisplayChoice(_display, row.Choice, previous);
+                Gpu.SetDisplayChoice(display, row.Choice, previous);
         }
         catch (RedlineException ex)
         {
             ShowStatus(InfoBarSeverity.Error, Loc.Get("display.change_failed"), ex.Message);
+        }
+        finally
+        {
+            _confirming = false;
         }
         RefreshAll();
     }
