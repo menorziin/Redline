@@ -246,10 +246,11 @@ public sealed partial class TuningPage : Page
         FanCurveSwitch.IsOn = profile?.Tuning.Fan?.Curve is { Count: > 0 };
         UpdateFanCurveArea();
 
-        // Mode: the saved profile wins, then whatever the driver reports.
+        // Mode: the saved profile wins, then whatever the driver reports
+        // (after a reset that is the Default preset, as on the dashboard).
         bool presetMode = profile is not null
             ? profile.Tuning.Preset is not null
-            : current != Preset.None && current != Preset.Balanced;
+            : current != Preset.None;
         if (_availablePresets.Count == 0)
             presetMode = false;
         ModeRadio.SelectedIndex = presetMode ? 0 : 1;
@@ -268,6 +269,12 @@ public sealed partial class TuningPage : Page
     // default when the driver reports one.
     // Each slider has a number box next to it for exact values (undervolting
     // in 5 mV steps by dragging is no fun). The two are kept in sync.
+    private FrameworkElement RowFor(Slider slider) =>
+        slider == MinClockSlider ? MinClockRow
+        : slider == MaxClockSlider ? MaxClockRow
+        : slider == VoltageSlider ? VoltageRow
+        : PowerRow;
+
     private NumberBox BoxFor(Slider slider) =>
         slider == MinClockSlider ? MinClockBox
         : slider == MaxClockSlider ? MaxClockBox
@@ -279,8 +286,9 @@ public sealed partial class TuningPage : Page
     private void SetupSlider(Slider slider, bool available, IntRange range, int value, string label, string unit,
                              int defaultValue, bool signed = false)
     {
-        if (slider.Parent is FrameworkElement row)
-            row.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        // Rows start collapsed and only show once set up, so a control the
+        // driver does not offer (minimum clock on RDNA 4) never shows empty.
+        RowFor(slider).Visibility = available ? Visibility.Visible : Visibility.Collapsed;
         if (!available)
             return;
         NumberBox box = BoxFor(slider);

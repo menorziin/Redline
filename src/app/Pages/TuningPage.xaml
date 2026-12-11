@@ -44,7 +44,7 @@
                             <TextBlock x:Name="GfxUnsupported" Text="{l:Str Key=tuning.gpu.unsupported}"
                                        Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
                             <StackPanel x:Name="GfxPanel" Spacing="8">
-                                <Grid x:Name="MinClockRow" ColumnSpacing="12">
+                                <Grid x:Name="MinClockRow" ColumnSpacing="12" Visibility="Collapsed">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -53,7 +53,7 @@
                                     <NumberBox x:Name="MinClockBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
                                                SpinButtonPlacementMode="Compact" />
                                 </Grid>
-                                <Grid x:Name="MaxClockRow" ColumnSpacing="12">
+                                <Grid x:Name="MaxClockRow" ColumnSpacing="12" Visibility="Collapsed">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -62,7 +62,7 @@
                                     <NumberBox x:Name="MaxClockBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
                                                SpinButtonPlacementMode="Compact" />
                                 </Grid>
-                                <Grid x:Name="VoltageRow" ColumnSpacing="12">
+                                <Grid x:Name="VoltageRow" ColumnSpacing="12" Visibility="Collapsed">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -81,7 +81,7 @@
                             <TextBlock Text="{l:Str Key=tuning.power}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <TextBlock x:Name="PowerUnsupported" Text="{l:Str Key=tuning.power.unsupported}"
                                        Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
-                            <Grid x:Name="PowerRow" ColumnSpacing="12">
+                            <Grid x:Name="PowerRow" ColumnSpacing="12" Visibility="Collapsed">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
