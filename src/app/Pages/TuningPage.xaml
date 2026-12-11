@@ -21,7 +21,6 @@
                 <InfoBar x:Name="WarningBar" Severity="Warning" IsOpen="True" IsClosable="True"
                          Title="{l:Str Key=tuning.warning.title}"
                          Message="{l:Str Key=tuning.warning.message}" />
-                <InfoBar x:Name="StatusBar" IsClosable="True" />
 
                 <!-- Mode -->
                 <Border Style="{StaticResource CardBorderStyle}">
@@ -113,12 +112,20 @@
         <Border Grid.Row="1" Padding="32,12" BorderThickness="0,1,0,0"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 Background="{ThemeResource LayerFillColorDefaultBrush}">
-            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <!-- Result of Apply/Reset, right next to the buttons. -->
+                <InfoBar x:Name="StatusBar" IsClosable="True" VerticalAlignment="Center" Margin="0" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button Content="{l:Str Key=tuning.reset}" Click="Reset_Click" />
                 <Button x:Name="DiscardButton" Content="{l:Str Key=tuning.discard}" Click="Discard_Click" IsEnabled="False" />
                 <Button x:Name="ApplyButton" Content="{l:Str Key=tuning.apply}" Style="{StaticResource AccentButtonStyle}"
                         Click="Apply_Click" MinWidth="120" IsEnabled="False" />
             </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </Page>

@@ -5,7 +5,17 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:l="using:Redline.Localization">
 
-    <ScrollViewer>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Outside the scroll area so the result of a change is visible
+             wherever the user scrolled to. -->
+        <InfoBar x:Name="StatusBar" IsClosable="True" Margin="32,12,32,0" MaxWidth="900" />
+
+    <ScrollViewer Grid.Row="1">
         <StackPanel Padding="32,24" Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
             <StackPanel Spacing="2">
                 <TextBlock Text="{l:Str Key=display.title}" Style="{StaticResource TitleTextBlockStyle}" />
@@ -16,10 +26,9 @@
                       SelectionChanged="DisplayBox_SelectionChanged" />
             <TextBlock x:Name="DisplayLine" Style="{StaticResource SecondaryBodyStyle}" />
 
-            <InfoBar x:Name="StatusBar" IsClosable="True" />
-
             <!-- Filled from code for the selected display. -->
             <StackPanel x:Name="Sections" Spacing="24" />
         </StackPanel>
     </ScrollViewer>
+    </Grid>
 </Page>

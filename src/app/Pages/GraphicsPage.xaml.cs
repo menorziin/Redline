@@ -341,5 +341,16 @@ public sealed partial class GraphicsPage : Page
         StatusBar.Title = title;
         StatusBar.Message = message;
         StatusBar.IsOpen = true;
+        if (severity == InfoBarSeverity.Success)
+            StatusBarAutoClose(StatusBar);
+    }
+
+    // Success needs no action from the user, so it goes away on its own.
+    private static async void StatusBarAutoClose(InfoBar bar)
+    {
+        string? title = bar.Title;
+        await Task.Delay(4000);
+        if (bar.IsOpen && bar.Title == title && bar.Severity == InfoBarSeverity.Success)
+            bar.IsOpen = false;
     }
 }
