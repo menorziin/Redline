@@ -255,7 +255,7 @@ public sealed partial class DisplayPage : Page
             if (Gpu.GetDisplayInfo(_display) is { } info)
             {
                 string connector = ConnectorName(info.Connector);
-                DisplayLine.Text = $"{Gpu.DisplayName(_display)} · {info.Width}×{info.Height} · {info.RefreshHz:0.##} Hz"
+                DisplayLine.Text = $"{Gpu.DisplayName(_display)} · {info.Width}×{info.Height} · {Math.Round(info.RefreshHz):0} Hz"
                     + (connector.Length > 0 ? $" · {connector}" : "");
             }
 
@@ -276,8 +276,14 @@ public sealed partial class DisplayPage : Page
         FeatureState state = Gpu.GetDisplayToggle(_display, row.Toggle);
         row.Switch.IsEnabled = state.Supported;
         row.Switch.IsOn = state.Enabled;
+        // The driver reports integer scaling as unsupported while GPU scaling
+        // is off; say what to do instead of calling it unsupported.
+        bool needsGpuScaling = row.Toggle == DisplayToggle.IntegerScaling
+            && _toggles.Find(r => r.Toggle == DisplayToggle.GpuScaling) is { } gpuScaling
+            && gpuScaling.Switch.IsEnabled && !gpuScaling.Switch.IsOn;
         string? problem = state.Status switch
         {
+            _ when !state.Supported && needsGpuScaling => Loc.Get("display.integer_scaling.needs_gpu_scaling"),
             RL_OK when !state.Supported => Loc.Get("display.not_supported"),
             RL_OK => null,
             RL_E_NOT_SUPPORTED => Loc.Get("display.not_supported"),
