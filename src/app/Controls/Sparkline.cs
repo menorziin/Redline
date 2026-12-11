@@ -18,6 +18,9 @@ public sealed partial class Sparkline : Grid
 
     private readonly Polyline _line = new() { StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round };
     private readonly Polygon _fill = new();
+    // The whole graph area, faintly, so a history that has only just
+    // started reads as "filling up" instead of a stray mark in the corner.
+    private readonly Border _track = new() { CornerRadius = new CornerRadius(4) };
     private IReadOnlyList<double> _values = [];
 
     public int Capacity { get; set; } = 60;
@@ -29,12 +32,20 @@ public sealed partial class Sparkline : Grid
     public Sparkline()
     {
         Height = 36;
+        Children.Add(_track);
         Children.Add(_fill);
         Children.Add(_line);
         _line.Stroke = new SolidColorBrush(Accent);
-        _fill.Fill = new SolidColorBrush(Color.FromArgb(0x24, Accent.R, Accent.G, Accent.B));
+        _fill.Fill = new SolidColorBrush(Color.FromArgb(0x18, Accent.R, Accent.G, Accent.B));
         SizeChanged += (_, _) => Redraw();
+        ActualThemeChanged += (_, _) => UpdateTrack();
+        UpdateTrack();
     }
+
+    private void UpdateTrack() =>
+        _track.Background = new SolidColorBrush(ActualTheme == ElementTheme.Light
+            ? Color.FromArgb(0x0C, 0, 0, 0)
+            : Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF));
 
     public void SetValues(IReadOnlyList<double> values)
     {
