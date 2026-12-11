@@ -373,10 +373,39 @@ public sealed partial class TuningPage : Page
             row.Children.Add(tempBox);
             row.Children.Add(speedBox);
             FanCurvePanel.Children.Add(row);
-            tempBox.ValueChanged += (_, _) => UpdateDirty();
-            speedBox.ValueChanged += (_, _) => UpdateDirty();
+            int index = i;
+            tempBox.ValueChanged += (_, _) => FanBoxChanged(index);
+            speedBox.ValueChanged += (_, _) => FanBoxChanged(index);
             _fanRows.Add((tempBox, speedBox));
         }
+
+        FanGraph.PointChanged -= FanGraph_PointChanged;
+        FanGraph.SetCurve(curve.Select(p => (p.TempC, p.SpeedPct)), temp, speed);
+        FanGraph.PointChanged += FanGraph_PointChanged;
+    }
+
+    // The graph and the number boxes edit the same points.
+    private bool _fanSyncing;
+
+    private void FanBoxChanged(int index)
+    {
+        if (!_fanSyncing)
+        {
+            var (t, s) = _fanRows[index];
+            if (!double.IsNaN(t.Value) && !double.IsNaN(s.Value))
+                FanGraph.UpdatePoint(index, (int)t.Value, (int)s.Value);
+        }
+        UpdateDirty();
+    }
+
+    private void FanGraph_PointChanged(object? sender, int index)
+    {
+        var (temp, speed) = FanGraph.Points[index];
+        _fanSyncing = true;
+        _fanRows[index].Temp.Value = temp;
+        _fanRows[index].Speed.Value = speed;
+        _fanSyncing = false;
+        UpdateDirty();
     }
 
     private void FanCurveSwitch_Toggled(object sender, RoutedEventArgs e)

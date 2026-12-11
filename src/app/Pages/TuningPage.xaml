@@ -3,7 +3,8 @@
     x:Class="Redline.Pages.TuningPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:l="using:Redline.Localization">
+    xmlns:l="using:Redline.Localization"
+    xmlns:c="using:Redline.Controls">
 
     <Grid>
         <Grid.RowDefinitions>
@@ -108,6 +109,7 @@
                                               Toggled="FanCurveSwitch_Toggled" />
                                 <StackPanel x:Name="FanCurveArea" Spacing="8">
                                     <TextBlock Text="{l:Str Key=tuning.fan_curve}" Style="{StaticResource SecondaryCaptionStyle}" />
+                                    <c:FanCurveEditor x:Name="FanGraph" Margin="0,4,0,8" />
                                     <StackPanel x:Name="FanCurvePanel" Spacing="8" />
                                 </StackPanel>
                             </StackPanel>
