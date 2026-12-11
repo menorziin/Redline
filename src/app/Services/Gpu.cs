@@ -321,7 +321,14 @@ public static class Gpu
 
     public static void ApplyProfile(string path) => Check(() => rl_profile_apply(path), "Applying the profile");
 
-    public static void ResetTuning() => Check(() => rl_tuning_reset(Index), "Resetting tuning");
+    // Factory values alone leave the driver in manual mode, which reads as
+    // "Custom"; AMD Software's reset also selects the Default preset.
+    public static void ResetTuning()
+    {
+        Check(() => rl_tuning_reset(Index), "Resetting tuning");
+        lock (Lock)
+            rl_preset_set(Index, Preset.Balanced); // not on every GPU; values are already stock
+    }
 
     public static string Report()
     {

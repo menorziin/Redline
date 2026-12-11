@@ -440,8 +440,12 @@ void onCommand(UINT id)
         std::error_code ec;
         fs::remove(g_app.profilePath, ec);
         slog(RL_LOG_INFO, "tray: reset to stock, profile removed");
-        if (rl_tuning_reset(0) == RL_OK)
+        // Same as AMD Software: back to the Default preset, not just factory
+        // values in manual mode (which the app would show as Custom).
+        if (rl_tuning_reset(0) == RL_OK) {
+            rl_preset_set(0, RL_PRESET_BALANCED);
             notify(L"Redline", tr(S_RESET_DONE));
+        }
         break;
     }
     case ID_AUTOSTART:
