@@ -1,21 +1,28 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Redline.Services;
 
-// When the running stress test started and how long it lasts. The driver
-// keeps running it if the app is closed, but only the process that
-// started it gets the result, so a reopened app uses this file to show
-// that a test is still in progress.
+public enum StressOutcome { Running, Passed, Failed, Stopped, Error }
+
+// A stress test run by a helper process (redline-service.exe --stress N).
+// AMD's test cannot be stopped once started, but it stops with the process
+// that started it, so running it in a helper is what makes Stop possible:
+// Stop ends the helper. stress.json records which helper is running, so a
+// reopened app still shows the test; the helper leaves the outcome in
+// stress.result.
 public sealed class StressSession
 {
     [JsonPropertyName("started")] public DateTime StartedUtc { get; set; }
     [JsonPropertyName("seconds")] public int Seconds { get; set; }
+    [JsonPropertyName("pid")] public int Pid { get; set; }
+    [JsonPropertyName("stopped")] public bool Stopped { get; set; }
 
     [JsonIgnore] public DateTime EndsUtc => StartedUtc.AddSeconds(Seconds);
-    [JsonIgnore] public bool IsActive => DateTime.UtcNow < EndsUtc;
 
     private static string FilePath => Path.Combine(ProfileStore.DataDir, "stress.json");
+    private static string ResultPath => Path.Combine(ProfileStore.DataDir, "stress.result");
 
     public static StressSession? Load()
     {
@@ -31,26 +38,102 @@ public sealed class StressSession
         }
     }
 
+    // Throws when the helper cannot be started.
     public static StressSession Start(int seconds)
     {
-        var session = new StressSession { StartedUtc = DateTime.UtcNow, Seconds = seconds };
+        Directory.CreateDirectory(ProfileStore.DataDir);
+        TryDelete(ResultPath);
+        var process = Process.Start(new ProcessStartInfo(Autostart.ServicePath, $"--stress {seconds}")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        }) ?? throw new InvalidOperationException("The stress test helper did not start.");
+        var session = new StressSession { StartedUtc = DateTime.UtcNow, Seconds = seconds, Pid = process.Id };
+        session.Save();
+        Log.Info($"stress test helper started, pid {process.Id}, {seconds} s");
+        return session;
+    }
+
+    public StressOutcome Outcome()
+    {
+        if (Stopped)
+            return StressOutcome.Stopped;
+        if (Helper() is not null)
+            return StressOutcome.Running;
+        // The helper is gone: it wrote how the test went, unless it was
+        // ended from outside (Task Manager) or crashed.
         try
         {
-            Directory.CreateDirectory(ProfileStore.DataDir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(session, StressJsonContext.Default.StressSession));
+            string[] parts = File.ReadAllText(ResultPath).Trim().Split(' ');
+            if (parts.Length == 2 && int.TryParse(parts[0], out int pid) && pid == Pid)
+                return parts[1] switch
+                {
+                    "passed" => StressOutcome.Passed,
+                    "failed" => StressOutcome.Failed,
+                    _ => StressOutcome.Error,
+                };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // Only affects showing progress after a restart.
         }
-        return session;
+        return StressOutcome.Stopped;
+    }
+
+    public void Stop()
+    {
+        Stopped = true;
+        Save();
+        try
+        {
+            Helper()?.Kill();
+            Log.Info($"stress test stopped by the user, pid {Pid}");
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Already finished.
+        }
     }
 
     public static void Clear()
     {
+        TryDelete(FilePath);
+        TryDelete(ResultPath);
+    }
+
+    // The helper, if still running. Checks the name and start time too:
+    // Windows reuses process ids.
+    private Process? Helper()
+    {
         try
         {
-            File.Delete(FilePath);
+            var p = Process.GetProcessById(Pid);
+            if (p.HasExited || !p.ProcessName.Equals("redline-service", StringComparison.OrdinalIgnoreCase))
+                return null;
+            return Math.Abs((p.StartTime.ToUniversalTime() - StartedUtc).TotalSeconds) < 30 ? p : null;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    private void Save()
+    {
+        try
+        {
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, StressJsonContext.Default.StressSession));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Only affects showing progress after the app is reopened.
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

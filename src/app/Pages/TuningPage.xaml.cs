@@ -55,7 +55,13 @@ public sealed partial class TuningPage : Page
         Load();
         StressCard.Visibility = Gpu.IsStressTestSupported() ? Visibility.Visible : Visibility.Collapsed;
         _stress ??= StressSession.Load();
-        if (Gpu.StressTestState() == StressState.Running || _stress is { IsActive: true })
+        if (_stress is { Pid: 0 })
+        {
+            // Left by a build that ran the test inside the app: nothing to follow.
+            StressSession.Clear();
+            _stress = null;
+        }
+        if (_stress is not null)
             _stressTimer.Start();
         UpdateStress();
     }
@@ -75,43 +81,38 @@ public sealed partial class TuningPage : Page
             return;
         try
         {
-            Gpu.StartStressTest(minutes * 60);
             _stress = StressSession.Start(minutes * 60);
             StressResult.IsOpen = false;
             _stressTimer.Start();
             UpdateStress();
         }
-        catch (RedlineException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
         {
             ShowStressResult(InfoBarSeverity.Error, Loc.Get("stress.start_failed"), ex.Message);
         }
     }
 
+    private void StressStop_Click(object sender, RoutedEventArgs e)
+    {
+        _stress?.Stop();
+        UpdateStress();
+    }
+
     private void UpdateStress()
     {
-        StressState state = Gpu.StressTestState();
-        // A test started by an earlier run of the app is still going if its
-        // time is not up; this process just will not get its result.
-        bool running = state == StressState.Running || (state == StressState.Idle && _stress is { IsActive: true });
+        StressOutcome outcome = _stress?.Outcome() ?? StressOutcome.Stopped;
+        bool running = _stress is not null && outcome == StressOutcome.Running;
         StressButton.IsEnabled = !running;
         StressDuration.IsEnabled = !running;
+        StressStopButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         StressProgressPanel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-        // Held until a little after the test's planned end, so the driver's
-        // wrap-up is covered even if this page is left before then.
-        if (running)
-            KeepAwake.Until((_stress?.EndsUtc ?? DateTime.UtcNow) + TimeSpan.FromMinutes(1), DispatcherQueue);
-        else
-            KeepAwake.Release();
 
         if (running)
         {
-            TimeSpan length = TimeSpan.FromSeconds(_stress?.Seconds ?? 0);
-            TimeSpan elapsed = _stress is null ? TimeSpan.Zero : DateTime.UtcNow - _stress.StartedUtc;
-            double fraction = length > TimeSpan.Zero ? Math.Clamp(elapsed / length, 0, 1) : 0;
-            StressProgress.Value = fraction;
+            TimeSpan length = TimeSpan.FromSeconds(_stress!.Seconds);
+            TimeSpan elapsed = DateTime.UtcNow - _stress.StartedUtc;
+            StressProgress.Value = length > TimeSpan.Zero ? Math.Clamp(elapsed / length, 0, 1) : 0;
             TimeSpan left = length - elapsed;
-            if (left < TimeSpan.Zero)
-                left = TimeSpan.Zero;
             string metrics = "";
             if (Gpu.ReadMetrics() is { } m)
                 metrics = $" · {m.TempC:0} °C · {Loc.Get("dashboard.hotspot")} {m.HotspotC:0} °C · {m.BoardPowerW:0} W · {m.ClockMhz} MHz";
@@ -124,15 +125,26 @@ public sealed partial class TuningPage : Page
         }
 
         _stressTimer.Stop();
-        if (state != StressState.Idle || _stress is { IsActive: false })
+        if (_stress is null)
+            return;
+        // The helper keeps the screen on itself; this one only reports.
+        StressSession.Clear();
+        _stress = null;
+        switch (outcome)
         {
-            StressSession.Clear();
-            _stress = null;
+            case StressOutcome.Passed:
+                ShowStressResult(InfoBarSeverity.Success, Loc.Get("stress.passed"), Loc.Get("stress.passed.message"));
+                break;
+            case StressOutcome.Failed:
+                ShowStressResult(InfoBarSeverity.Error, Loc.Get("stress.failed"), Loc.Get("stress.failed.message"));
+                break;
+            case StressOutcome.Stopped:
+                ShowStressResult(InfoBarSeverity.Informational, Loc.Get("stress.stopped"), Loc.Get("stress.stopped.message"));
+                break;
+            default:
+                ShowStressResult(InfoBarSeverity.Error, Loc.Get("stress.start_failed"), Loc.Get("stress.error.message"));
+                break;
         }
-        if (state == StressState.Passed && !StressResult.IsOpen)
-            ShowStressResult(InfoBarSeverity.Success, Loc.Get("stress.passed"), Loc.Get("stress.passed.message"));
-        else if (state == StressState.Failed && !StressResult.IsOpen)
-            ShowStressResult(InfoBarSeverity.Error, Loc.Get("stress.failed"), Loc.Get("stress.failed.message"));
     }
 
     private void ShowStressResult(InfoBarSeverity severity, string title, string message)

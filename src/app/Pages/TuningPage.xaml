@@ -148,6 +148,8 @@
                             <ComboBox x:Name="StressDuration" Header="{l:Str Key=stress.duration}" MinWidth="160" />
                             <Button x:Name="StressButton" Content="{l:Str Key=stress.run}" VerticalAlignment="Bottom"
                                     Click="Stress_Click" />
+                            <Button x:Name="StressStopButton" Content="{l:Str Key=stress.stop}" VerticalAlignment="Bottom"
+                                    Click="StressStop_Click" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel x:Name="StressProgressPanel" Spacing="6" Visibility="Collapsed">
                             <ProgressBar x:Name="StressProgress" Maximum="1" />

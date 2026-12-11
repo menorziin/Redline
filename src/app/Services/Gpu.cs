@@ -330,14 +330,6 @@ public static class Gpu
             return IsReady && rl_stress_supported(Index, out int s) == RL_OK && s != 0;
     }
 
-    public static void StartStressTest(int seconds) =>
-        Check(() => rl_stress_start(Index, seconds), "Starting the stress test");
-
-    public static StressState StressTestState()
-    {
-        lock (Lock)
-            return IsReady && rl_stress_state_get(out var st) == RL_OK ? st : StressState.Idle;
-    }
 
     public static void ApplyProfile(string path) => Check(() => rl_profile_apply(path), "Applying the profile");
 
