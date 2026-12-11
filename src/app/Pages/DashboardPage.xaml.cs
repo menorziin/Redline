@@ -34,6 +34,9 @@ public sealed partial class DashboardPage : Page
         ClockHistory.Maximum = Gpu.MetricRange(MetricFlags.Clock) is { } clock && clock.Max > 0 ? clock.Max : 3500;
         foreach (var graph in new[] { UsageHistory, TempHistory, PowerHistory, ClockHistory })
             graph.Capacity = MetricsHistory.Seconds;
+        TempHistory.MinSpan = 10;    // °C
+        PowerHistory.MinSpan = 40;   // W
+        ClockHistory.MinSpan = 300;  // MHz
         MetricsHistory.Start(DispatcherQueue);
         MetricsHistory.Updated += Refresh;
         Refresh();

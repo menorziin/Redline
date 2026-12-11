@@ -8,18 +8,23 @@ using Windows.UI;
 namespace Redline.Controls;
 
 // Small history graph for the dashboard cards: the last N samples, newest
-// on the right, scaled to a fixed maximum so the height means something
-// (a 50 % usage line sits halfway up, not at the top).
+// on the right. Usage is drawn against 0-100 so the height means something;
+// temperature, power and clock sit near the top of their range in a game,
+// so they zoom in on what the last minute covered (never less than
+// MinSpan, or sensor noise would look like big swings).
 public sealed partial class Sparkline : Grid
 {
     private static readonly Color Accent = Color.FromArgb(0xFF, 0xE5, 0x34, 0x2B);
 
-    private readonly Polyline _line = new() { StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round };
+    private readonly Polyline _line = new() { StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round };
     private readonly Polygon _fill = new();
     private IReadOnlyList<double> _values = [];
 
     public int Capacity { get; set; } = 60;
     public double Maximum { get; set; } = 100;
+
+    // 0 keeps the 0..Maximum scale; otherwise zoom in on the recent range.
+    public double MinSpan { get; set; }
 
     public Sparkline()
     {
@@ -27,7 +32,7 @@ public sealed partial class Sparkline : Grid
         Children.Add(_fill);
         Children.Add(_line);
         _line.Stroke = new SolidColorBrush(Accent);
-        _fill.Fill = new SolidColorBrush(Color.FromArgb(0x38, Accent.R, Accent.G, Accent.B));
+        _fill.Fill = new SolidColorBrush(Color.FromArgb(0x24, Accent.R, Accent.G, Accent.B));
         SizeChanged += (_, _) => Redraw();
     }
 
@@ -46,12 +51,20 @@ public sealed partial class Sparkline : Grid
         {
             // Highest value seen can go past the nominal maximum (power spikes,
             // boost clocks); grow the scale instead of clipping the line.
-            double max = Math.Max(Maximum, _values.Max());
+            double min = 0, max = Math.Max(Maximum, _values.Max());
+            if (MinSpan > 0)
+            {
+                double lo = _values.Min(), hi = _values.Max();
+                double span = Math.Max(hi - lo, MinSpan);
+                double mid = (lo + hi) / 2;
+                min = Math.Max(0, mid - span * 0.6);
+                max = min + span * 1.2;
+            }
             double step = w / Math.Max(Capacity - 1, 1);
             double x0 = w - (_values.Count - 1) * step;
             for (int i = 0; i < _values.Count; i++)
             {
-                double y = h - Math.Clamp(_values[i] / max, 0, 1) * (h - 1.5) - 0.75;
+                double y = h - Math.Clamp((_values[i] - min) / (max - min), 0, 1) * (h - 1.5) - 0.75;
                 line.Add(new Point(x0 + i * step, y));
             }
             foreach (var p in line)
