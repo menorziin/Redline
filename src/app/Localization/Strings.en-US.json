@@ -45,7 +45,7 @@
   "graphics.rsr": "Radeon Super Resolution",
   "graphics.rsr.desc": "Upscales games that run below native resolution in exclusive full screen.",
   "graphics.section.fsr": "AMD FSR (machine learning)",
-  "graphics.section.fsr.desc": "Upgrades games that ship FSR 3.1 or newer on DirectX 12. FSR must also be turned on in the game's own settings.",
+  "graphics.section.fsr.desc": "Upgrades games that ship FSR 3.1 or newer on DirectX 12. FSR must also be turned on in the game's own settings. Vulkan games that already include FSR 4 use it natively and do not need these options.",
   "graphics.section.image": "Image quality",
   "graphics.section.latency": "Latency and frame rate",
   "graphics.sharpening": "Radeon Image Sharpening",
