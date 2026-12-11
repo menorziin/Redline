@@ -104,6 +104,12 @@ public sealed partial class SettingsPage : Page
         ReportStatus.Text = Loc.Get("settings.report.copied");
     }
 
+    private void OpenLogs_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(Log.Dir);
+        Process.Start(new ProcessStartInfo(Log.Dir) { UseShellExecute = true });
+    }
+
     private void OpenDataFolder_Click(object sender, RoutedEventArgs e)
     {
         Directory.CreateDirectory(ProfileStore.DataDir);

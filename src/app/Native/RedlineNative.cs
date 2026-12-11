@@ -7,7 +7,7 @@ public static class RedlineNative
 {
     private const string Dll = "redline_core.dll";
 
-    public const int ApiVersion = 5;
+    public const int ApiVersion = 6;
 
     public const int RL_OK = 0;
     public const int RL_E_NOT_INITIALIZED = -1;
@@ -171,6 +171,9 @@ public static class RedlineNative
     [DllImport(Dll)] public static extern int rl_stress_state_get(out StressState state);
 
     [DllImport(Dll, CharSet = CharSet.Unicode)] public static extern int rl_profile_apply(string path);
+
+    [DllImport(Dll, CharSet = CharSet.Unicode)] public static extern int rl_log_open(string path, [MarshalAs(UnmanagedType.LPUTF8Str)] string component);
+    [DllImport(Dll)] public static extern void rl_log_write(int level, [MarshalAs(UnmanagedType.LPUTF8Str)] string message);
 
     [DllImport(Dll)] public static extern int rl_report(byte[]? buf, int len, out int needed);
 }

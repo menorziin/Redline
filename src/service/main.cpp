@@ -8,6 +8,7 @@
 #include <shlobj.h>
 
 #include <chrono>
+#include <cstdarg>
 #include <cwchar>
 #include <cstdio>
 #include <filesystem>
@@ -107,6 +108,16 @@ const wchar_t* const kPortuguese[S_COUNT] = {
 };
 
 const wchar_t* const* g_strings = kEnglish;
+
+void slog(int32_t level, const char* fmt, ...)
+{
+    char buf[512];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    rl_log_write(level, buf);
+}
 
 const wchar_t* tr(Str id)
 {
@@ -231,13 +242,18 @@ void startupApply()
     std::error_code ec;
     if (fs::exists(g_app.pendingPath, ec)) {
         fs::remove(g_app.pendingPath, ec);
+        slog(RL_LOG_WARN, "crash guard: previous session did not finish after applying, leaving GPU at stock");
         notify(L"Redline", tr(S_CRASH_GUARD), NIIF_WARNING);
         return;
     }
 
     int32_t enabled = 0;
-    if (!hasProfile() || rl_profile_apply_on_startup(g_app.profilePath.c_str(), &enabled) != RL_OK || !enabled)
+    if (!hasProfile() || rl_profile_apply_on_startup(g_app.profilePath.c_str(), &enabled) != RL_OK || !enabled) {
+        slog(RL_LOG_INFO, "startup: nothing to apply (profile %s, apply on startup %d)",
+             hasProfile() ? "present" : "missing", enabled);
         return;
+    }
+    slog(RL_LOG_INFO, "startup: applying profile");
 
     fs::create_directories(g_app.dataDir, ec);
     HANDLE marker = CreateFileW(g_app.pendingPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
@@ -276,6 +292,7 @@ void watchTick()
     }
     ++g_app.reapplyStreak;
     g_app.lastReapply = GetTickCount64();
+    slog(RL_LOG_WARN, "GPU is back at factory settings, reapplying profile (try %d of 3)", g_app.reapplyStreak);
     if (applyProfile() == RL_OK)
         notify(L"Redline", tr(S_REAPPLIED));
 }
@@ -313,6 +330,7 @@ void onCommand(UINT id)
         openApp();
         break;
     case ID_REAPPLY:
+        slog(RL_LOG_INFO, "tray: apply profile");
         if (applyProfile() == RL_OK)
             notify(L"Redline", tr(S_APPLIED));
         else
@@ -323,6 +341,7 @@ void onCommand(UINT id)
         // timer would put it back a few seconds later.
         std::error_code ec;
         fs::remove(g_app.profilePath, ec);
+        slog(RL_LOG_INFO, "tray: reset to stock, profile removed");
         if (rl_tuning_reset(0) == RL_OK)
             notify(L"Redline", tr(S_RESET_DONE));
         break;
@@ -374,11 +393,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (wp) {
             std::error_code ec;
             fs::remove(g_app.pendingPath, ec);
+            slog(RL_LOG_INFO, "session ending");
         }
         return 0;
     case WM_POWERBROADCAST:
-        if (wp == PBT_APMRESUMEAUTOMATIC)
+        if (wp == PBT_APMRESUMEAUTOMATIC) {
+            slog(RL_LOG_INFO, "resumed from sleep");
             watchTick(); // Sleep often drops custom tuning.
+        }
         return TRUE;
     case WM_DESTROY:
         KillTimer(hwnd, kWatchTimer);
@@ -406,6 +428,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
     g_app.profilePath = g_app.dataDir / L"profile.json";
     g_app.pendingPath = g_app.dataDir / L"apply.pending";
     loadLanguage(g_app.dataDir / L"settings.json");
+    rl_log_open((g_app.dataDir / L"logs" / L"service.log").c_str(), "service");
+    slog(RL_LOG_INFO, "service started%s", wcsstr(cmdLine, L"--startup") ? " (--startup)" : "");
     g_app.taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
 
     WNDCLASSEXW wc{sizeof(wc)};
@@ -436,6 +460,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
         DispatchMessageW(&msg);
     }
 
+    slog(RL_LOG_INFO, "service exiting");
     if (g_app.coreReady)
         rl_shutdown();
     if (mutex)

@@ -21,7 +21,7 @@ extern "C" {
 #define RL_API __declspec(dllimport)
 #endif
 
-#define RL_API_VERSION 5
+#define RL_API_VERSION 6
 
 typedef int32_t rl_status;
 
@@ -209,6 +209,20 @@ RL_API rl_status rl_profile_apply(const wchar_t* path);
 RL_API rl_status rl_profile_needs_reapply(const wchar_t* path, int32_t* needed);
 /* Whether the service should apply the profile when it starts. */
 RL_API rl_status rl_profile_apply_on_startup(const wchar_t* path, int32_t* enabled);
+
+/*
+ * Logging. Each process opens its own file (the app and the service write
+ * to separate logs). The core logs initialization and every call that
+ * changes driver state; callers can add their own lines.
+ */
+enum {
+    RL_LOG_INFO = 0,
+    RL_LOG_WARN = 1,
+    RL_LOG_ERROR = 2,
+};
+
+RL_API rl_status rl_log_open(const wchar_t* path, const char* component);
+RL_API void rl_log_write(int32_t level, const char* message);
 
 /* Human-readable capability report (same text as redline-probe). */
 RL_API rl_status rl_report(char* buf, int32_t len, int32_t* needed);

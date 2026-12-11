@@ -50,6 +50,7 @@
                     <TextBlock Text="{l:Str Key=settings.diagnostics.desc}" Style="{StaticResource SecondaryBodyStyle}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Content="{l:Str Key=settings.copy_report}" Click="CopyReport_Click" />
+                        <Button Content="{l:Str Key=settings.open_logs}" Click="OpenLogs_Click" />
                         <Button Content="{l:Str Key=settings.open_data}" Click="OpenDataFolder_Click" />
                     </StackPanel>
                     <TextBlock x:Name="ReportStatus" Style="{StaticResource SecondaryCaptionStyle}" />

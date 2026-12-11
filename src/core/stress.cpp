@@ -5,6 +5,7 @@
 #include <atomic>
 
 #include "core_state.h"
+#include "log.h"
 #include "SDK/Include/ISystem3.h"
 
 using namespace adlx;
@@ -20,6 +21,7 @@ public:
     adlx_bool ADLX_STD_CALL OnGPUStressTestFinished(IADLXGPU3*, adlx_bool result) override
     {
         g_stress = result ? RL_STRESS_PASSED : RL_STRESS_FAILED;
+        redline::log(result ? RL_LOG_INFO : RL_LOG_WARN, "stress test finished: %s", result ? "passed" : "failed");
         return true;
     }
 };
@@ -69,7 +71,7 @@ RL_API rl_status rl_stress_start(int32_t gpu, int32_t seconds)
     ADLX_RESULT res = g->StartStressTest(&g_listener, static_cast<adlx_uint>(seconds));
     if (ADLX_FAILED(res))
         g_stress = RL_STRESS_IDLE;
-    return redline::fromAdlx(res);
+    return redline::logged(redline::fromAdlx(res), "stress test start gpu=%d seconds=%d", gpu, seconds);
 }
 
 RL_API rl_status rl_stress_state_get(rl_stress_state* state)

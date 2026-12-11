@@ -9,6 +9,7 @@
 
 #include "adlx_session.h"
 #include "core_state.h"
+#include "log.h"
 #include "profile.h"
 #include "system_report.h"
 #include "SDK/Include/IGPUManualFanTuning.h"
@@ -26,6 +27,7 @@ namespace {
 using redline::fromAdlx;
 using redline::gpuAt;
 using redline::State;
+using redline::logged;
 
 State*& g_state = redline::stateRef();
 
@@ -117,8 +119,12 @@ RL_API rl_status rl_init(void)
 
     auto state = std::make_unique<State>();
     state->session = std::make_unique<redline::AdlxSession>();
-    if (!state->session->ok())
+    if (!state->session->ok()) {
+        redline::log(RL_LOG_ERROR, "ADLX initialization failed: %s", redline::resultName(state->session->lastResult()));
         return fromAdlx(state->session->lastResult());
+    }
+    redline::log(RL_LOG_INFO, "ADLX %s initialized%s", state->session->runtimeVersion().c_str(),
+                 state->session->incompatibleDriver() ? " in compatibility mode" : "");
 
     IADLXSystem* sys = state->session->system();
     IADLXGPUListPtr list;
@@ -135,6 +141,11 @@ RL_API rl_status rl_init(void)
     sys->GetPerformanceMonitoringServices(&state->perf);
     sys->Get3DSettingsServices(&state->graphics);
 
+    for (size_t i = 0; i < state->gpus.size(); ++i) {
+        const char* name = nullptr;
+        state->gpus[i]->Name(&name);
+        redline::log(RL_LOG_INFO, "GPU %zu: %s", i, name ? name : "?");
+    }
     g_state = state.release();
     return RL_OK;
 }
@@ -351,11 +362,11 @@ RL_API rl_status rl_preset_set(int32_t gpu, rl_preset preset)
     if (st != RL_OK)
         return st;
     switch (preset) {
-    case RL_PRESET_POWER_SAVER: return fromAdlx(p->SetPowerSaver());
-    case RL_PRESET_QUIET: return fromAdlx(p->SetQuiet());
-    case RL_PRESET_BALANCED: return fromAdlx(p->SetBalanced());
-    case RL_PRESET_TURBO: return fromAdlx(p->SetTurbo());
-    case RL_PRESET_RAGE: return fromAdlx(p->SetRage());
+    case RL_PRESET_POWER_SAVER: return logged(fromAdlx(p->SetPowerSaver()), "preset gpu=%d power_saver", gpu);
+    case RL_PRESET_QUIET: return logged(fromAdlx(p->SetQuiet()), "preset gpu=%d quiet", gpu);
+    case RL_PRESET_BALANCED: return logged(fromAdlx(p->SetBalanced()), "preset gpu=%d balanced", gpu);
+    case RL_PRESET_TURBO: return logged(fromAdlx(p->SetTurbo()), "preset gpu=%d turbo", gpu);
+    case RL_PRESET_RAGE: return logged(fromAdlx(p->SetRage()), "preset gpu=%d rage", gpu);
     default: return RL_E_INVALID_ARG;
     }
 }
@@ -394,7 +405,7 @@ RL_API rl_status rl_power_limit_set(int32_t gpu, int32_t value)
     rl_status st = powerTuning(gpu, p);
     if (st != RL_OK)
         return st;
-    return fromAdlx(p->SetPowerLimit(value));
+    return logged(fromAdlx(p->SetPowerLimit(value)), "power limit gpu=%d value=%d", gpu, value);
 }
 
 RL_API rl_status rl_gfx_info_get(int32_t gpu, rl_gfx_info* info)
@@ -455,7 +466,7 @@ RL_API rl_status rl_gfx_set(int32_t gpu, uint32_t mask, int32_t min_freq, int32_
         res = p->SetGPUMaxFrequency(max_freq);
     if (ADLX_SUCCEEDED(res) && (mask & RL_GFX_VOLTAGE))
         res = p->SetGPUVoltage(voltage);
-    return fromAdlx(res);
+    return logged(fromAdlx(res), "gfx gpu=%d mask=%u min=%d max=%d voltage=%d", gpu, mask, min_freq, max_freq, voltage);
 }
 
 RL_API rl_status rl_fan_ranges(int32_t gpu, rl_range* speed_pct, rl_range* temp_c)
@@ -536,8 +547,8 @@ RL_API rl_status rl_fan_curve_set(int32_t gpu, const rl_fan_point* points, int32
     if (ADLX_FAILED(res))
         return fromAdlx(res);
     if (errorIndex >= 0)
-        return RL_E_INVALID_ARG;
-    return fromAdlx(p->SetFanTuningStates(list));
+        return logged(RL_E_INVALID_ARG, "fan curve gpu=%d (point %d invalid)", gpu, errorIndex);
+    return logged(fromAdlx(p->SetFanTuningStates(list)), "fan curve gpu=%d points=%d", gpu, count);
 }
 
 RL_API rl_status rl_fan_zero_rpm_supported(int32_t gpu, int32_t* supported)
@@ -575,7 +586,7 @@ RL_API rl_status rl_fan_zero_rpm_set(int32_t gpu, int32_t enabled)
     rl_status st = fanTuning(gpu, p);
     if (st != RL_OK)
         return st;
-    return fromAdlx(p->SetZeroRPMState(enabled != 0));
+    return logged(fromAdlx(p->SetZeroRPMState(enabled != 0)), "zero rpm gpu=%d enabled=%d", gpu, enabled);
 }
 
 RL_API rl_status rl_tuning_is_factory(int32_t gpu, int32_t* factory)
@@ -602,7 +613,7 @@ RL_API rl_status rl_tuning_reset(int32_t gpu)
         return st;
     if (g_state->tuning == nullptr)
         return RL_E_NOT_SUPPORTED;
-    return fromAdlx(g_state->tuning->ResetToFactory(g));
+    return logged(fromAdlx(g_state->tuning->ResetToFactory(g)), "tuning reset gpu=%d", gpu);
 }
 
 RL_API rl_status rl_profile_apply(const wchar_t* path)
@@ -614,8 +625,9 @@ RL_API rl_status rl_profile_apply(const wchar_t* path)
     redline::Profile profile;
     rl_status st = redline::loadProfile(path, profile);
     if (st != RL_OK)
-        return st;
-    return redline::applyProfile(profile);
+        return logged(st, "load profile");
+    redline::log(RL_LOG_INFO, "applying profile");
+    return logged(redline::applyProfile(profile), "apply profile");
 }
 
 RL_API rl_status rl_profile_needs_reapply(const wchar_t* path, int32_t* needed)

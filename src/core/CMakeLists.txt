@@ -12,6 +12,7 @@ add_library(redline_core SHARED
     profile.cpp
     graphics.cpp
     stress.cpp
+    log.cpp
 )
 target_include_directories(redline_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_definitions(redline_core PRIVATE REDLINE_BUILD_DLL)

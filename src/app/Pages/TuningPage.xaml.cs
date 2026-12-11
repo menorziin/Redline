@@ -430,6 +430,7 @@ public sealed partial class TuningPage : Page
         try
         {
             ProfileStore.Save(BuildProfile());
+            Log.Info($"tuning: applying {File.ReadAllText(ProfileStore.ProfilePath).ReplaceLineEndings(" ")}");
             Gpu.ApplyProfile(ProfileStore.ProfilePath);
             ResetBaseline();
             ShowStatus(InfoBarSeverity.Success, Loc.Get("tuning.applied"), "");

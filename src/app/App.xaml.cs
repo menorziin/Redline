@@ -27,7 +27,18 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Gpu.Initialize();
+        Log.Open();
+        string version = typeof(App).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "dev";
+        Log.Info($"Redline {version.Split('+')[0]} starting, language {Loc.Current}, theme {AppSettings.Current.Theme}");
+
+        UnhandledException += (_, e) => Log.Error($"unhandled exception: {e.Exception}");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"unhandled exception: {e.ExceptionObject}");
+        TaskScheduler.UnobservedTaskException += (_, e) => Log.Error($"unobserved task exception: {e.Exception}");
+
+        if (!Gpu.Initialize())
+            Log.Error($"GPU initialization failed: {Gpu.StatusName(Gpu.InitStatus)}");
         // The service keeps the profile applied after the window closes.
         Autostart.StartService();
 

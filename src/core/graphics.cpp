@@ -3,6 +3,7 @@
 #include "redline/redline.h"
 
 #include "core_state.h"
+#include "log.h"
 #include "SDK/Include/I3DSettings3.h"
 
 using namespace adlx;
@@ -140,7 +141,7 @@ RL_API rl_status rl_feature_get(int32_t gpu, rl_feature feature, int32_t* suppor
 
 RL_API rl_status rl_feature_set(int32_t gpu, rl_feature feature, int32_t enabled)
 {
-    return visitFeature(gpu, feature, [&](auto& p) -> rl_status {
+    rl_status st = visitFeature(gpu, feature, [&](auto& p) -> rl_status {
         adlx_bool s = false;
         ADLX_RESULT res = p->IsSupported(&s);
         if (ADLX_FAILED(res))
@@ -149,6 +150,7 @@ RL_API rl_status rl_feature_set(int32_t gpu, rl_feature feature, int32_t enabled
             return RL_E_NOT_SUPPORTED;
         return fromAdlx(p->SetEnabled(enabled != 0));
     });
+    return redline::logged(st, "feature %d gpu=%d enabled=%d", static_cast<int>(feature), gpu, enabled);
 }
 
 RL_API rl_status rl_param_get(int32_t gpu, rl_param param, rl_range* range, int32_t* value)
@@ -227,7 +229,7 @@ RL_API rl_status rl_param_get(int32_t gpu, rl_param param, rl_range* range, int3
     }
 }
 
-RL_API rl_status rl_param_set(int32_t gpu, rl_param param, int32_t value)
+static rl_status paramSet(int32_t gpu, rl_param param, int32_t value)
 {
     IADLXGPUPtr g;
     IADLX3DSettingsServicesPtr svc;
@@ -275,6 +277,11 @@ RL_API rl_status rl_param_set(int32_t gpu, rl_param param, int32_t value)
     default:
         return RL_E_INVALID_ARG;
     }
+}
+
+RL_API rl_status rl_param_set(int32_t gpu, rl_param param, int32_t value)
+{
+    return redline::logged(paramSet(gpu, param, value), "param %d gpu=%d value=%d", static_cast<int>(param), gpu, value);
 }
 
 } // extern "C"
