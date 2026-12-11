@@ -30,7 +30,11 @@ struct Profile {
 
     bool hasCustomTuning() const
     {
-        return (preset && *preset != RL_PRESET_BALANCED) || powerLimit || gfx || fan;
+        // The app only writes values that differ from stock, so anything
+        // present counts, except a fan section that keeps everything at its
+        // default.
+        bool customFan = fan && (!fan->curve.empty() || (fan->zeroRpm && !*fan->zeroRpm));
+        return (preset && *preset != RL_PRESET_BALANCED) || powerLimit || gfx || customFan;
     }
 };
 

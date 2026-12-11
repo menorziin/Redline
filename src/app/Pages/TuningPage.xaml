@@ -70,8 +70,14 @@
                                 <ToggleSwitch x:Name="ZeroRpmSwitch" Header="{l:Str Key=tuning.zero_rpm}"
                                               OffContent="{l:Str Key=tuning.zero_rpm.off}"
                                               OnContent="{l:Str Key=tuning.zero_rpm.on}" />
-                                <TextBlock Text="{l:Str Key=tuning.fan_curve}" Style="{StaticResource SecondaryCaptionStyle}" />
-                                <StackPanel x:Name="FanCurvePanel" Spacing="8" />
+                                <ToggleSwitch x:Name="FanCurveSwitch" Header="{l:Str Key=tuning.fan_custom}"
+                                              OffContent="{l:Str Key=tuning.fan_custom.off}"
+                                              OnContent="{l:Str Key=tuning.fan_custom.on}"
+                                              Toggled="FanCurveSwitch_Toggled" />
+                                <StackPanel x:Name="FanCurveArea" Spacing="8">
+                                    <TextBlock Text="{l:Str Key=tuning.fan_curve}" Style="{StaticResource SecondaryCaptionStyle}" />
+                                    <StackPanel x:Name="FanCurvePanel" Spacing="8" />
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
                     </Border>

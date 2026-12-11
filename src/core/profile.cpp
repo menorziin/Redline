@@ -79,6 +79,11 @@ rl_status applyProfile(const Profile& p)
     if (p.preset)
         return rl_preset_set(p.gpu, *p.preset);
 
+    // Start from factory settings so sections that are no longer in the
+    // profile (a custom fan curve the user turned off, for example) go
+    // back to stock instead of keeping their last value.
+    rl_tuning_reset(p.gpu);
+
     // Keep going after a failed section so one unsupported setting does
     // not block the rest, but report the first error.
     rl_status first = RL_OK;

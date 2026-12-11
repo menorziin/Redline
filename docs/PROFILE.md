@@ -27,6 +27,8 @@ The app writes the user's tuning profile to `%APPDATA%\Redline\profile.json`. `r
 
 Rules:
 
+- Applying a profile first resets tuning to factory settings, then applies what the file contains. Anything left out (for example a fan curve the user turned off) goes back to stock.
+- The app writes only values that differ from stock. Fans stay on the driver's automatic control unless the profile has a `fan.curve`.
 - Every section under `tuning` is optional. Only the sections that are present are applied.
 - `preset` is one of `power_saver`, `quiet`, `balanced`, `turbo` or `rage`. Presets and manual tuning are mutually exclusive in the driver, so a profile with a preset applies only the preset.
 - `fan.curve` must have exactly as many points as the driver reports (usually 5).

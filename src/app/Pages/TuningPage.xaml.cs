@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Redline.Localization;
+using Redline.Native;
 using Redline.Services;
 using static Redline.Native.RedlineNative;
 
@@ -187,6 +188,10 @@ public sealed partial class TuningPage : Page
         _zeroRpmSupported = zeroRpm is not null;
         ZeroRpmSwitch.Visibility = _zeroRpmSupported ? Visibility.Visible : Visibility.Collapsed;
         ZeroRpmSwitch.IsOn = zeroRpm ?? false;
+        // Fans stay on the driver's automatic control unless the user
+        // explicitly asks for a custom curve.
+        FanCurveSwitch.IsOn = profile?.Tuning.Fan?.Curve is { Count: > 0 };
+        UpdateFanCurveArea();
 
         // Mode: the saved profile wins, then whatever the driver reports.
         bool presetMode = profile is not null
@@ -282,6 +287,14 @@ public sealed partial class TuningPage : Page
         }
     }
 
+    private void FanCurveSwitch_Toggled(object sender, RoutedEventArgs e) => UpdateFanCurveArea();
+
+    private void UpdateFanCurveArea()
+    {
+        FanCurveArea.Opacity = FanCurveSwitch.IsOn ? 1.0 : 0.4;
+        FanCurveArea.IsHitTestVisible = FanCurveSwitch.IsOn;
+    }
+
     private void ModeRadio_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateMode();
 
     private void UpdateMode()
@@ -301,23 +314,38 @@ public sealed partial class TuningPage : Page
             return profile;
         }
 
+        // Only values that differ from stock are saved, so the service never
+        // fights the driver over settings the user did not change.
         if (_gfx is { } g && g.Valid != 0)
         {
-            profile.Tuning.Gfx = new GfxSection
+            int? Changed(GfxFlags flag, Slider slider, RedlineNative.Range range, int defaultValue)
             {
-                MinMhz = g.Valid.HasFlag(GfxFlags.MinFreq) ? (int)MinClockSlider.Value : null,
-                MaxMhz = g.Valid.HasFlag(GfxFlags.MaxFreq) ? (int)MaxClockSlider.Value : null,
-                VoltageMv = g.Valid.HasFlag(GfxFlags.Voltage) ? (int)VoltageSlider.Value : null,
+                if (!g.Valid.HasFlag(flag))
+                    return null;
+                int v = (int)slider.Value;
+                int stock = range.Min < 0 ? 0 : defaultValue;
+                return stock != 0 || range.Min < 0 ? (v != stock ? v : null) : v;
+            }
+            var gfx = new GfxSection
+            {
+                MinMhz = Changed(GfxFlags.MinFreq, MinClockSlider, g.MinFreq, g.MinFreqDefault),
+                MaxMhz = Changed(GfxFlags.MaxFreq, MaxClockSlider, g.MaxFreq, g.MaxFreqDefault),
+                VoltageMv = Changed(GfxFlags.Voltage, VoltageSlider, g.Voltage, g.VoltageDefault),
             };
+            if (gfx.MinMhz is not null || gfx.MaxMhz is not null || gfx.VoltageMv is not null)
+                profile.Tuning.Gfx = gfx;
         }
-        if (_powerSupported)
+        if (_powerSupported && (int)PowerSlider.Value != 0)
             profile.Tuning.PowerLimit = (int)PowerSlider.Value;
-        if (_fanSupported || _zeroRpmSupported)
+
+        bool customCurve = _fanSupported && FanCurveSwitch.IsOn;
+        bool zeroRpmOff = _zeroRpmSupported && !ZeroRpmSwitch.IsOn;
+        if (customCurve || zeroRpmOff)
         {
             profile.Tuning.Fan = new FanSection
             {
-                ZeroRpm = _zeroRpmSupported ? ZeroRpmSwitch.IsOn : null,
-                Curve = _fanSupported
+                ZeroRpm = zeroRpmOff ? false : null,
+                Curve = customCurve
                     ? _fanRows.Select(r => new FanPointEntry { Temp = (int)r.Temp.Value, Speed = (int)r.Speed.Value }).ToList()
                     : null,
             };
@@ -330,7 +358,7 @@ public sealed partial class TuningPage : Page
         if (_gfx is { } g && g.Valid.HasFlag(GfxFlags.MinFreq | GfxFlags.MaxFreq)
             && g.MinFreq.Min >= 0 && g.MaxFreq.Min >= 0 && MinClockSlider.Value > MaxClockSlider.Value)
             return Loc.Get("tuning.validate.min_max");
-        for (int i = 1; i < _fanRows.Count; i++)
+        for (int i = 1; FanCurveSwitch.IsOn && i < _fanRows.Count; i++)
         {
             if (_fanRows[i].Temp.Value <= _fanRows[i - 1].Temp.Value)
                 return Loc.Get("tuning.validate.fan_temp");

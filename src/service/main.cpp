@@ -48,6 +48,11 @@ struct App {
     NOTIFYICONDATAW icon{};
     bool coreReady = false;
     ULONGLONG lastReapply = 0;
+    // Reapplies in a row for the same profile file. If the GPU keeps
+    // reading as factory right after reapplying, the profile matches
+    // stock as far as the driver can tell, so stop retrying.
+    int reapplyStreak = 0;
+    fs::file_time_type streakProfileTime{};
     fs::path dataDir;
     fs::path profilePath;
     fs::path pendingPath;
@@ -251,9 +256,20 @@ void watchTick()
         return;
     if (GetTickCount64() - g_app.lastReapply < kReapplyCooldownMs)
         return;
-    int32_t needed = 0;
-    if (rl_profile_needs_reapply(g_app.profilePath.c_str(), &needed) != RL_OK || !needed)
+    std::error_code ec;
+    const auto profileTime = fs::last_write_time(g_app.profilePath, ec);
+    if (profileTime != g_app.streakProfileTime) {
+        g_app.streakProfileTime = profileTime;
+        g_app.reapplyStreak = 0;
+    }
+    if (g_app.reapplyStreak >= 3)
         return;
+    int32_t needed = 0;
+    if (rl_profile_needs_reapply(g_app.profilePath.c_str(), &needed) != RL_OK || !needed) {
+        g_app.reapplyStreak = 0;
+        return;
+    }
+    ++g_app.reapplyStreak;
     g_app.lastReapply = GetTickCount64();
     if (applyProfile() == RL_OK)
         notify(L"Redline", tr(S_REAPPLIED));
