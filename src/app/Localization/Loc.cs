@@ -47,7 +47,14 @@ public static class Loc
     private static Dictionary<string, string> LoadTable(string tag)
     {
         var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream($"Redline.Localization.Strings.{tag}.json");
+        string expected = $"Redline.Localization.Strings.{tag}.json";
+        // Fall back to any embedded table for this language, in case the
+        // build gave the resource a different name.
+        string? name = asm.GetManifestResourceNames().FirstOrDefault(n => n == expected)
+            ?? asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith($".{tag}.json", StringComparison.OrdinalIgnoreCase));
+        if (name is null)
+            return [];
+        using var stream = asm.GetManifestResourceStream(name);
         if (stream is null)
             return [];
         return JsonSerializer.Deserialize(stream, LocJsonContext.Default.DictionaryStringString) ?? [];
