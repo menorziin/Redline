@@ -1,0 +1,56 @@
+// Performance overlay: a small box in a corner of the screen with the
+// metrics the user picked (FPS, GPU, VRAM, CPU, RAM...).
+//
+// Like the FSR 4 notice it is a topmost, click-through window drawn by the
+// tray service; nothing is injected into games. It shows over borderless
+// and windowed games, which covers nearly every DX12 and Vulkan game
+// today, but not over exclusive fullscreen.
+#pragma once
+
+#include <windows.h>
+
+#include <cstdint>
+
+namespace redline {
+
+enum OverlayMetric : uint32_t {
+    OVERLAY_FPS = 1u << 0,
+    OVERLAY_GPU_USAGE = 1u << 1,
+    OVERLAY_GPU_TEMP = 1u << 2,
+    OVERLAY_GPU_HOTSPOT = 1u << 3,
+    OVERLAY_GPU_POWER = 1u << 4,
+    OVERLAY_GPU_CLOCK = 1u << 5,
+    OVERLAY_VRAM = 1u << 6,
+    OVERLAY_CPU_USAGE = 1u << 7,
+    OVERLAY_RAM = 1u << 8,
+    OVERLAY_FAN = 1u << 9,
+};
+constexpr int kOverlayMetricCount = 10;
+
+enum class OverlayCorner { TopLeft, TopRight, BottomLeft, BottomRight };
+
+struct OverlayConfig {
+    bool enabled = false;
+    OverlayCorner corner = OverlayCorner::TopLeft;
+    uint32_t metrics = OVERLAY_FPS | OVERLAY_GPU_USAGE | OVERLAY_GPU_TEMP | OVERLAY_VRAM | OVERLAY_CPU_USAGE |
+                       OVERLAY_RAM;
+};
+
+struct OverlayText {
+    // Row labels, in OverlayMetric bit order.
+    const wchar_t* labels[kOverlayMetricCount];
+    bool decimalComma; // 9,5 GB in Portuguese
+};
+
+// Parses the settings value: metric names separated by commas
+// ("fps,gpu_usage,vram"). Unknown names are ignored.
+uint32_t overlayParseMetrics(const char* list);
+
+void overlayStart(HINSTANCE instance, const OverlayText& text);
+void overlaySetConfig(const OverlayConfig& config);
+// Hotkey: hides or shows the overlay for this session without changing
+// the saved setting.
+void overlayToggle();
+void overlayStop();
+
+} // namespace redline

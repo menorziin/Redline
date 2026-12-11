@@ -16,6 +16,7 @@
 #include <string>
 
 #include "game_notify.h"
+#include "overlay.h"
 #include "redline/redline.h"
 #include "resource.h"
 
@@ -31,6 +32,8 @@ constexpr wchar_t kRunValue[] = L"Redline";
 constexpr UINT WM_TRAY = WM_APP + 1;
 constexpr UINT_PTR kWatchTimer = 1;
 constexpr UINT_PTR kStableTimer = 2;
+constexpr UINT_PTR kSettingsTimer = 3;
+constexpr int kOverlayHotkey = 1; // Ctrl+Shift+O, as in AMD Software
 constexpr UINT kWatchIntervalMs = 5000;
 // If the system survives this long after applying, the profile is
 // considered stable and the crash guard is cleared.
@@ -42,6 +45,7 @@ enum MenuId : UINT {
     ID_REAPPLY,
     ID_RESET,
     ID_AUTOSTART,
+    ID_OVERLAY,
     ID_EXIT,
 };
 
@@ -93,6 +97,17 @@ enum Str {
     S_FSR_UPSCALING,
     S_FSR_BOTH,
     S_FSR_OFF,
+    S_OVERLAY_MENU,
+    S_OV_FPS,
+    S_OV_GPU_USAGE,
+    S_OV_GPU_TEMP,
+    S_OV_GPU_HOTSPOT,
+    S_OV_GPU_POWER,
+    S_OV_GPU_CLOCK,
+    S_OV_VRAM,
+    S_OV_CPU_USAGE,
+    S_OV_RAM,
+    S_OV_FAN,
     S_COUNT,
 };
 
@@ -114,6 +129,17 @@ const wchar_t* const kEnglish[S_COUNT] = {
     L"Available in this game. Pick FSR 3.1 in the game's graphics options.",
     L"FSR 4 upscaling and ML frame generation are available in this game. Pick FSR 3.1 in the game's graphics options.",
     L"This game can use FSR 4. Turn on FSR 4 Upscaling in Redline \u203a Graphics.",
+    L"Show or hide overlay\tCtrl+Shift+O",
+    L"FPS",
+    L"GPU",
+    L"GPU temp",
+    L"Hotspot",
+    L"GPU power",
+    L"GPU clock",
+    L"VRAM",
+    L"CPU",
+    L"RAM",
+    L"Fan",
 };
 
 const wchar_t* const kPortuguese[S_COUNT] = {
@@ -134,6 +160,17 @@ const wchar_t* const kPortuguese[S_COUNT] = {
     L"Disponível neste jogo. Escolha o FSR 3.1 nas opções gráficas do jogo.",
     L"Upscaling FSR 4 e geração de quadros por ML disponíveis neste jogo. Escolha o FSR 3.1 nas opções gráficas do jogo.",
     L"Este jogo pode usar o FSR 4. Ative o Upscaling FSR 4 em Redline \u203a Gráficos.",
+    L"Mostrar ou ocultar overlay\tCtrl+Shift+O",
+    L"FPS",
+    L"GPU",
+    L"Temp. GPU",
+    L"Hotspot",
+    L"Consumo GPU",
+    L"Clock GPU",
+    L"VRAM",
+    L"CPU",
+    L"RAM",
+    L"Ventoinha",
 };
 
 const wchar_t* const* g_strings = kEnglish;
@@ -193,6 +230,34 @@ void loadLanguage(const fs::path& settingsPath)
     if (setting == "system")
         portuguese = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_PORTUGUESE;
     g_strings = portuguese ? kPortuguese : kEnglish;
+}
+
+// The overlay follows settings.json, checked once a second, so changes in
+// the app show up right away.
+fs::file_time_type g_settingsTime{};
+
+void loadOverlayConfig(bool force = false)
+{
+    const fs::path path = g_app.dataDir / L"settings.json";
+    std::error_code ec;
+    const auto time = fs::last_write_time(path, ec);
+    if (!force && (ec || time == g_settingsTime))
+        return;
+    g_settingsTime = ec ? fs::file_time_type{} : time;
+
+    redline::OverlayConfig config;
+    config.enabled = readSetting(path, "overlay_enabled", "false") == "true";
+    const std::string corner = readSetting(path, "overlay_position", "top_left");
+    config.corner = corner == "top_right"      ? redline::OverlayCorner::TopRight
+                    : corner == "bottom_left"  ? redline::OverlayCorner::BottomLeft
+                    : corner == "bottom_right" ? redline::OverlayCorner::BottomRight
+                                               : redline::OverlayCorner::TopLeft;
+    // Missing means "never chosen" (keep the defaults); an empty list is a
+    // real choice of nothing.
+    const std::string metrics = readSetting(path, "overlay_metrics", "\x01");
+    if (metrics != "\x01")
+        config.metrics = redline::overlayParseMetrics(metrics.c_str());
+    redline::overlaySetConfig(config);
 }
 
 // Read on every game launch, so turning it off in the app takes effect
@@ -442,6 +507,7 @@ void showMenu()
     AppendMenuW(menu, tuningFlags, ID_REAPPLY, tr(S_APPLY));
     AppendMenuW(menu, g_app.coreReady ? MF_STRING : MF_STRING | MF_GRAYED, ID_RESET, tr(S_RESET));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, g_app.coreReady ? MF_STRING : MF_STRING | MF_GRAYED, ID_OVERLAY, tr(S_OVERLAY_MENU));
     AppendMenuW(menu, MF_STRING | (autostartEnabled() ? MF_CHECKED : 0), ID_AUTOSTART, tr(S_AUTOSTART));
     AppendMenuW(menu, MF_STRING, ID_EXIT, tr(S_EXIT));
     SetMenuDefaultItem(menu, ID_OPEN, FALSE);
@@ -480,6 +546,9 @@ void onCommand(UINT id)
         }
         break;
     }
+    case ID_OVERLAY:
+        redline::overlayToggle();
+        break;
     case ID_AUTOSTART:
         setAutostart(!autostartEnabled());
         break;
@@ -515,11 +584,17 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_TIMER:
         if (wp == kWatchTimer) {
             watchTick();
+        } else if (wp == kSettingsTimer) {
+            loadOverlayConfig();
         } else if (wp == kStableTimer) {
             KillTimer(hwnd, kStableTimer);
             std::error_code ec;
             fs::remove(g_app.pendingPath, ec);
         }
+        return 0;
+    case WM_HOTKEY:
+        if (wp == kOverlayHotkey)
+            redline::overlayToggle();
         return 0;
     case WM_ENDSESSION:
         // A normal logoff or shutdown is not a crash: clear the guard so the
@@ -544,6 +619,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         std::error_code ec;
         fs::remove(g_app.sessionPath, ec);
         KillTimer(hwnd, kWatchTimer);
+        KillTimer(hwnd, kSettingsTimer);
+        UnregisterHotKey(hwnd, kOverlayHotkey);
         Shell_NotifyIconW(NIM_DELETE, &g_app.icon);
         PostQuitMessage(0);
         return 0;
@@ -597,6 +674,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
         SetTimer(g_app.hwnd, kWatchTimer, kWatchIntervalMs, nullptr);
         redline::gameNotifySetText({tr(S_FSR_TITLE), tr(S_FSR_UPSCALING), tr(S_FSR_BOTH), tr(S_FSR_OFF)});
         redline::gameNotifyStart(instance, gameNotificationsEnabled);
+
+        redline::OverlayText overlayText{};
+        for (int i = 0; i < redline::kOverlayMetricCount; ++i)
+            overlayText.labels[i] = tr(static_cast<Str>(S_OV_FPS + i));
+        overlayText.decimalComma = g_strings == kPortuguese;
+        redline::overlayStart(instance, overlayText);
+        loadOverlayConfig(true);
+        SetTimer(g_app.hwnd, kSettingsTimer, 1000, nullptr);
+        if (!RegisterHotKey(g_app.hwnd, kOverlayHotkey, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 'O'))
+            slog(RL_LOG_WARN, "overlay hotkey Ctrl+Shift+O is taken by another program");
     }
 
     MSG msg;
@@ -605,6 +692,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
         DispatchMessageW(&msg);
     }
 
+    redline::overlayStop();
     redline::gameNotifyStop();
     slog(RL_LOG_INFO, "service exiting");
     if (g_app.coreReady)

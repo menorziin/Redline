@@ -1,0 +1,337 @@
+#include "overlay.h"
+
+#include <shellscalingapi.h>
+
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "redline/redline.h"
+
+namespace redline {
+namespace {
+
+constexpr wchar_t kClass[] = L"RedlineOverlay";
+constexpr UINT_PTR kTickTimer = 1;
+constexpr UINT kTickMs = 1000;
+
+constexpr COLORREF kBackground = RGB(0x14, 0x14, 0x14);
+constexpr COLORREF kAccent = RGB(0xE5, 0x34, 0x2B);
+constexpr COLORREF kLabelColor = RGB(0xA8, 0xA8, 0xA8);
+constexpr COLORREF kValueColor = RGB(0xFF, 0xFF, 0xFF);
+constexpr BYTE kAlpha = 215;
+
+// Sizes in DIPs, scaled to the monitor.
+constexpr int kWidth = 200;
+constexpr int kPadX = 12;
+constexpr int kPadY = 8;
+constexpr int kRowHeight = 19;
+constexpr int kAccentHeight = 2;
+constexpr int kMargin = 16;
+constexpr int kFontSize = 13;
+
+constexpr const char* kMetricNames[kOverlayMetricCount] = {
+    "fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan",
+};
+
+struct Row {
+    const wchar_t* label;
+    std::wstring value;
+};
+
+struct State {
+    HWND hwnd = nullptr;
+    OverlayConfig config;
+    OverlayText text{};
+    std::optional<bool> sessionVisible; // set by the hotkey
+    UINT dpi = 96;
+    std::vector<Row> rows;
+
+    // CPU usage is the busy share of the time between two samples.
+    ULONGLONG lastIdle = 0, lastKernel = 0, lastUser = 0;
+    int32_t vramTotalMb = 0;
+};
+
+State g;
+
+ULONGLONG toU64(const FILETIME& t) { return (static_cast<ULONGLONG>(t.dwHighDateTime) << 32) | t.dwLowDateTime; }
+
+int scaled(int dips) { return MulDiv(dips, static_cast<int>(g.dpi), 96); }
+
+bool visible() { return g.sessionVisible.value_or(g.config.enabled) && g.config.metrics != 0; }
+
+std::optional<double> cpuUsage()
+{
+    FILETIME idle, kernel, user;
+    if (!GetSystemTimes(&idle, &kernel, &user))
+        return std::nullopt;
+    const ULONGLONG i = toU64(idle), k = toU64(kernel), u = toU64(user);
+    std::optional<double> pct;
+    if (g.lastKernel != 0) {
+        // Kernel time includes idle time.
+        const ULONGLONG total = (k - g.lastKernel) + (u - g.lastUser);
+        const ULONGLONG busy = total - (i - g.lastIdle);
+        if (total > 0)
+            pct = 100.0 * static_cast<double>(busy) / static_cast<double>(total);
+    }
+    g.lastIdle = i;
+    g.lastKernel = k;
+    g.lastUser = u;
+    return pct;
+}
+
+std::wstring number(double value, int decimals)
+{
+    wchar_t buf[32];
+    swprintf(buf, 32, L"%.*f", decimals, value);
+    if (g.text.decimalComma)
+        for (wchar_t* c = buf; *c; ++c)
+            if (*c == L'.')
+                *c = L',';
+    return buf;
+}
+
+std::wstring gigabytes(double usedMb, double totalMb)
+{
+    std::wstring s = number(usedMb / 1024.0, 1);
+    if (totalMb > 0)
+        s += L" / " + number(totalMb / 1024.0, 1);
+    return s + L" GB";
+}
+
+// Reads every metric the user picked. A value that cannot be read right
+// now shows as a dash instead of dropping the row, so the box does not
+// jump around (FPS with no game running, for one).
+void sample()
+{
+    const uint32_t want = g.config.metrics;
+    g.rows.clear();
+
+    rl_metrics m{};
+    const bool gpuOk = rl_metrics_get(0, &m) == RL_OK;
+    auto has = [&](uint32_t flag) { return gpuOk && (m.valid & flag); };
+    const std::wstring dash = L"—";
+
+    // Sample CPU every tick even when hidden from the list, so the first
+    // value after enabling it covers a full second.
+    const std::optional<double> cpu = cpuUsage();
+
+    auto add = [&](uint32_t metric, std::wstring value) {
+        int index = 0;
+        while ((1u << index) != metric)
+            ++index;
+        g.rows.push_back({g.text.labels[index], std::move(value)});
+    };
+
+    if (want & OVERLAY_FPS) {
+        int32_t fps = 0;
+        add(OVERLAY_FPS, rl_fps_get(&fps) == RL_OK ? std::to_wstring(fps) : dash);
+    }
+    if (want & OVERLAY_GPU_USAGE)
+        add(OVERLAY_GPU_USAGE, has(RL_METRIC_USAGE) ? number(m.usage_pct, 0) + L"%" : dash);
+    if (want & OVERLAY_GPU_TEMP)
+        add(OVERLAY_GPU_TEMP, has(RL_METRIC_TEMP) ? number(m.temp_c, 0) + L" °C" : dash);
+    if (want & OVERLAY_GPU_HOTSPOT)
+        add(OVERLAY_GPU_HOTSPOT, has(RL_METRIC_HOTSPOT) ? number(m.hotspot_c, 0) + L" °C" : dash);
+    if (want & OVERLAY_GPU_POWER)
+        add(OVERLAY_GPU_POWER, has(RL_METRIC_POWER) ? number(m.board_power_w, 0) + L" W" : dash);
+    if (want & OVERLAY_GPU_CLOCK)
+        add(OVERLAY_GPU_CLOCK, has(RL_METRIC_CLOCK) ? std::to_wstring(m.clock_mhz) + L" MHz" : dash);
+    if (want & OVERLAY_VRAM) {
+        if (g.vramTotalMb == 0)
+            rl_gpu_vram_total(0, &g.vramTotalMb);
+        add(OVERLAY_VRAM, has(RL_METRIC_VRAM) ? gigabytes(m.vram_used_mb, g.vramTotalMb) : dash);
+    }
+    if (want & OVERLAY_CPU_USAGE)
+        add(OVERLAY_CPU_USAGE, cpu ? number(*cpu, 0) + L"%" : dash);
+    if (want & OVERLAY_RAM) {
+        MEMORYSTATUSEX mem{sizeof(mem)};
+        if (GlobalMemoryStatusEx(&mem)) {
+            const double totalMb = static_cast<double>(mem.ullTotalPhys) / (1024.0 * 1024.0);
+            const double usedMb = totalMb - static_cast<double>(mem.ullAvailPhys) / (1024.0 * 1024.0);
+            add(OVERLAY_RAM, gigabytes(usedMb, totalMb));
+        } else {
+            add(OVERLAY_RAM, dash);
+        }
+    }
+    if (want & OVERLAY_FAN)
+        add(OVERLAY_FAN, has(RL_METRIC_FAN) ? std::to_wstring(m.fan_rpm) + L" RPM" : dash);
+}
+
+HFONT makeFont(int weight)
+{
+    return CreateFontW(-scaled(kFontSize), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                       CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+}
+
+void paint(HWND hwnd)
+{
+    PAINTSTRUCT ps;
+    HDC target = BeginPaint(hwnd, &ps);
+    RECT client;
+    GetClientRect(hwnd, &client);
+
+    // Draw off screen and copy once, so the once-a-second update does not
+    // flicker.
+    HDC dc = CreateCompatibleDC(target);
+    HBITMAP bitmap = CreateCompatibleBitmap(target, client.right, client.bottom);
+    HGDIOBJ oldBitmap = SelectObject(dc, bitmap);
+
+    HBRUSH bg = CreateSolidBrush(kBackground);
+    FillRect(dc, &client, bg);
+    DeleteObject(bg);
+    RECT bar{0, 0, client.right, scaled(kAccentHeight)};
+    HBRUSH accent = CreateSolidBrush(kAccent);
+    FillRect(dc, &bar, accent);
+    DeleteObject(accent);
+
+    HFONT labelFont = makeFont(FW_NORMAL);
+    HFONT valueFont = makeFont(FW_SEMIBOLD);
+    SetBkMode(dc, TRANSPARENT);
+    int y = scaled(kAccentHeight + kPadY);
+    for (const Row& row : g.rows) {
+        RECT r{scaled(kPadX), y, client.right - scaled(kPadX), y + scaled(kRowHeight)};
+        SelectObject(dc, labelFont);
+        SetTextColor(dc, kLabelColor);
+        DrawTextW(dc, row.label, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SelectObject(dc, valueFont);
+        SetTextColor(dc, kValueColor);
+        DrawTextW(dc, row.value.c_str(), -1, &r, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        y += scaled(kRowHeight);
+    }
+
+    BitBlt(target, 0, 0, client.right, client.bottom, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, oldBitmap);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    DeleteObject(labelFont);
+    DeleteObject(valueFont);
+    EndPaint(hwnd, &ps);
+}
+
+// Puts the box in the chosen corner of the monitor the user is looking
+// at (the one with the window in front), above everything else.
+void place()
+{
+    HMONITOR monitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(monitor, &mi))
+        return;
+    UINT dpiX = 96, dpiY = 96;
+    if (SUCCEEDED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY)))
+        g.dpi = dpiX;
+
+    const int width = scaled(kWidth);
+    const int height = scaled(kAccentHeight + 2 * kPadY) + scaled(kRowHeight) * static_cast<int>(g.rows.size());
+    const RECT& area = mi.rcMonitor; // games cover the taskbar
+    const bool left = g.config.corner == OverlayCorner::TopLeft || g.config.corner == OverlayCorner::BottomLeft;
+    const bool top = g.config.corner == OverlayCorner::TopLeft || g.config.corner == OverlayCorner::TopRight;
+    const int x = left ? area.left + scaled(kMargin) : area.right - width - scaled(kMargin);
+    const int y = top ? area.top + scaled(kMargin) : area.bottom - height - scaled(kMargin);
+    // Re-asserted every tick: a game or another topmost window can end up
+    // above it otherwise.
+    SetWindowPos(g.hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+void refresh()
+{
+    if (!g.hwnd)
+        return;
+    if (!visible()) {
+        KillTimer(g.hwnd, kTickTimer);
+        ShowWindow(g.hwnd, SW_HIDE);
+        return;
+    }
+    sample();
+    place();
+    InvalidateRect(g.hwnd, nullptr, FALSE);
+    SetTimer(g.hwnd, kTickTimer, kTickMs, nullptr);
+}
+
+LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg) {
+    case WM_PAINT:
+        paint(hwnd);
+        return 0;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_TIMER:
+        if (wp == kTickTimer)
+            refresh();
+        return 0;
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+} // namespace
+
+uint32_t overlayParseMetrics(const char* list)
+{
+    uint32_t mask = 0;
+    std::string all(list ? list : "");
+    size_t start = 0;
+    while (start <= all.size()) {
+        size_t end = all.find(',', start);
+        if (end == std::string::npos)
+            end = all.size();
+        std::string name = all.substr(start, end - start);
+        while (!name.empty() && name.front() == ' ')
+            name.erase(name.begin());
+        while (!name.empty() && name.back() == ' ')
+            name.pop_back();
+        for (int i = 0; i < kOverlayMetricCount; ++i)
+            if (name == kMetricNames[i])
+                mask |= 1u << i;
+        start = end + 1;
+    }
+    return mask;
+}
+
+void overlayStart(HINSTANCE instance, const OverlayText& text)
+{
+    g.text = text;
+    WNDCLASSEXW wc{sizeof(wc)};
+    wc.lpfnWndProc = proc;
+    wc.hInstance = instance;
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.lpszClassName = kClass;
+    RegisterClassExW(&wc);
+
+    // Click-through and never focused, so the game keeps the mouse,
+    // keyboard and foreground.
+    g.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                             kClass, L"Redline overlay", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
+    if (g.hwnd)
+        SetLayeredWindowAttributes(g.hwnd, 0, kAlpha, LWA_ALPHA);
+}
+
+void overlaySetConfig(const OverlayConfig& config)
+{
+    const bool changedEnabled = config.enabled != g.config.enabled;
+    g.config = config;
+    if (changedEnabled)
+        g.sessionVisible.reset(); // the setting wins again once it is changed
+    refresh();
+}
+
+void overlayToggle()
+{
+    g.sessionVisible = !visible();
+    rl_log_write(RL_LOG_INFO, *g.sessionVisible ? "overlay shown (hotkey)" : "overlay hidden (hotkey)");
+    refresh();
+}
+
+void overlayStop()
+{
+    if (g.hwnd)
+        DestroyWindow(g.hwnd);
+    g = {};
+}
+
+} // namespace redline
