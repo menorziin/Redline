@@ -94,7 +94,12 @@ public sealed partial class TuningPage : Page
         StressButton.IsEnabled = !running;
         StressDuration.IsEnabled = !running;
         StressProgressPanel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-        KeepAwake.Set(running);
+        // Held until a little after the test's planned end, so the driver's
+        // wrap-up is covered even if this page is left before then.
+        if (running)
+            KeepAwake.Until((_stress?.EndsUtc ?? DateTime.UtcNow) + TimeSpan.FromMinutes(1), DispatcherQueue);
+        else
+            KeepAwake.Release();
 
         if (running)
         {
