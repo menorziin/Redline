@@ -84,6 +84,22 @@ public static class Updater
     private static Version Normalize(Version v) =>
         new(v.Major, v.Minor, Math.Max(v.Build, 0), Math.Max(v.Revision, 0));
 
+    // Release notes are Markdown; the app shows them as plain text, so the
+    // marks that would show up as symbols are taken out.
+    public static string PlainNotes(string markdown)
+    {
+        var lines = markdown.Replace("\r\n", "\n").Split('\n').Select(line =>
+        {
+            string s = line.TrimEnd();
+            if (s.StartsWith('#'))
+                s = s.TrimStart('#').TrimStart();
+            else if (s.StartsWith("- "))
+                s = "• " + s[2..];
+            return s.Replace("**", "").Replace("`", "").Replace("*", "");
+        });
+        return string.Join('\n', lines).Trim();
+    }
+
     // Downloads, checks and starts the setup. The caller quits the app
     // right after, so the setup can replace its files.
     public static async Task DownloadAndRunAsync(UpdateInfo info, IProgress<double> progress, CancellationToken cancel = default)
