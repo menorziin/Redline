@@ -70,7 +70,7 @@ rl_status currentList(IADLXDisplayServicesPtr& svc, IADLXDisplayListPtr& list)
     return RL_OK;
 }
 
-// The list is fetched on every call so plugging a monitor in or out
+// Looked up on every call, never kept, so a monitor turned on or off
 // never leaves us holding a stale display.
 rl_status displayAt(int32_t index, IADLXDisplayServicesPtr& svc, IADLXDisplayPtr& display)
 {
