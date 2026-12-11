@@ -267,7 +267,9 @@ std::wstring hotkeyName(UINT mods, UINT key)
 // taken by another program.
 void applyHotkey(UINT mods, UINT key)
 {
-    if (mods == g_hotkeyMods && key == g_hotkeyKey)
+    // A combination that failed is tried again on the next settings change,
+    // in case the other program has let go of it.
+    if (mods == g_hotkeyMods && key == g_hotkeyKey && g_hotkeyOk)
         return;
     UnregisterHotKey(g_app.hwnd, kOverlayHotkey);
     g_hotkeyMods = mods;

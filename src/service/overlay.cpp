@@ -247,7 +247,17 @@ void refresh()
         ShowWindow(g.hwnd, SW_HIDE);
         return;
     }
+    // The driver calls run on the service's only thread; AMD notes the FPS
+    // query can take a while, so note it if a sample gets slow.
+    const ULONGLONG started = GetTickCount64();
     sample();
+    static int slowReports = 0;
+    if (const ULONGLONG took = GetTickCount64() - started; took > 250 && slowReports < 5) {
+        ++slowReports; // a few are enough to see it, without filling the log
+        char buf[96];
+        snprintf(buf, sizeof(buf), "overlay: reading metrics took %llu ms", took);
+        rl_log_write(RL_LOG_WARN, buf);
+    }
     place();
     InvalidateRect(g.hwnd, nullptr, FALSE);
     SetTimer(g.hwnd, kTickTimer, kTickMs, nullptr);

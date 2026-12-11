@@ -51,7 +51,11 @@ public sealed class AppSettings
         try
         {
             Directory.CreateDirectory(ProfileStore.DataDir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(Current, SettingsJsonContext.Default.AppSettings));
+            // Written aside and moved into place: the service reads this file
+            // every second for the overlay and must never see half of it.
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(Current, SettingsJsonContext.Default.AppSettings));
+            File.Move(tmp, FilePath, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
