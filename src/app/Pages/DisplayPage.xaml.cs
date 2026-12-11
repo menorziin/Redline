@@ -125,8 +125,17 @@ public sealed partial class DisplayPage : Page
             ChoiceCard(DisplayChoice.PixelFormat, "pixel_format"),
             _colorCard));
 
-        Sections.Children.Add(Section("display.section.protection",
-            ToggleCard(DisplayToggle.Hdcp, "hdcp")));
+        // Settings few people should touch go in a collapsed group at the end.
+        var advanced = new StackPanel { Spacing = 8 };
+        advanced.Children.Add(ToggleCard(DisplayToggle.Hdcp, "hdcp"));
+        Sections.Children.Add(new Expander
+        {
+            Header = Loc.Get("display.section.advanced"),
+            Content = advanced,
+            IsExpanded = false,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        });
     }
 
     private static StackPanel Section(string titleKey, params FrameworkElement[] cards)
