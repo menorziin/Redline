@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Redline.Pages.OverlayPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:Redline.Localization">
+
+    <ScrollViewer>
+        <StackPanel Padding="32,24" Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{l:Str Key=overlay.title}" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="{l:Str Key=overlay.desc}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <!-- On/off and where -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <ToggleSwitch x:Name="EnabledSwitch" Header="{l:Str Key=overlay.enabled}" Toggled="EnabledSwitch_Toggled" />
+                    <ComboBox x:Name="PositionBox" Header="{l:Str Key=overlay.position}" MinWidth="240"
+                              SelectionChanged="PositionBox_SelectionChanged" />
+                </StackPanel>
+            </Border>
+
+            <!-- What -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{l:Str Key=overlay.metrics}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock Text="{l:Str Key=overlay.metrics.desc}" Style="{StaticResource SecondaryBodyStyle}" />
+                    <Grid x:Name="MetricsGrid" ColumnSpacing="24">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="MetricsLeft" />
+                        <StackPanel x:Name="MetricsRight" Grid.Column="1" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Limits, said up front -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{l:Str Key=overlay.notes}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock Text="{l:Str Key=overlay.note.fps}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
+                    <TextBlock Text="{l:Str Key=overlay.note.fullscreen}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
+                    <TextBlock Text="{l:Str Key=overlay.note.cpu_temp}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
+                    <TextBlock Text="{l:Str Key=overlay.note.service}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window
                 "graphics" => typeof(GraphicsPage),
                 "display" => typeof(DisplayPage),
                 "tuning" => typeof(TuningPage),
+                "overlay" => typeof(OverlayPage),
                 _ => typeof(DashboardPage),
             };
         if (ContentFrame.CurrentSourcePageType != page)

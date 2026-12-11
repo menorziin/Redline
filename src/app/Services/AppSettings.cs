@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Redline.Services;
 
 // App preferences (settings.json next to profile.json). Read once at
-// startup; the service reads the language and game notices from here too.
+// startup; the service reads the language, game notices and overlay from here too.
 public sealed class AppSettings
 {
     // "system", "light" or "dark".
@@ -15,6 +15,12 @@ public sealed class AppSettings
 
     // Read by the service: show the FSR 4 notice when a game starts.
     [JsonPropertyName("game_notifications")] public bool GameNotifications { get; set; } = true;
+
+    // Read by the service, which draws the overlay. Metrics are names joined
+    // by commas, in the service's terms (overlay.cpp).
+    [JsonPropertyName("overlay_enabled")] public bool OverlayEnabled { get; set; }
+    [JsonPropertyName("overlay_position")] public string OverlayPosition { get; set; } = "top_left";
+    [JsonPropertyName("overlay_metrics")] public string OverlayMetrics { get; set; } = "fps,gpu_usage,gpu_temp,vram,cpu_usage,ram";
 
     private static string FilePath => Path.Combine(ProfileStore.DataDir, "settings.json");
 
