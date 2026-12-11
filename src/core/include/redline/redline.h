@@ -21,7 +21,7 @@ extern "C" {
 #define RL_API __declspec(dllimport)
 #endif
 
-#define RL_API_VERSION 9
+#define RL_API_VERSION 10
 
 typedef int32_t rl_status;
 
@@ -185,6 +185,11 @@ RL_API rl_status rl_gpu_vram_total(int32_t gpu, int32_t* mb);
 
 /* Live metrics */
 RL_API rl_status rl_metrics_get(int32_t gpu, rl_metrics* out);
+
+/* Frames per second of the game in front, as the driver measures it.
+ * AMD documents it for 3D applications in exclusive fullscreen; with
+ * nothing to measure it returns RL_E_NOT_SUPPORTED. */
+RL_API rl_status rl_fps_get(int32_t* fps);
 
 /* Displays. Settings are stored by the driver and persist. */
 RL_API rl_status rl_display_count(int32_t* count);

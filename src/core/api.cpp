@@ -282,6 +282,26 @@ RL_API rl_status rl_gpu_vram_total(int32_t gpu, int32_t* mb)
     return fromAdlx(res);
 }
 
+RL_API rl_status rl_fps_get(int32_t* fps)
+{
+    if (!fps)
+        return RL_E_INVALID_ARG;
+    *fps = 0;
+    if (!g_state)
+        return RL_E_NOT_INITIALIZED;
+    if (g_state->perf == nullptr)
+        return RL_E_NOT_SUPPORTED;
+    IADLXFPSPtr sample;
+    ADLX_RESULT res = g_state->perf->GetCurrentFPS(&sample);
+    if (ADLX_FAILED(res) || sample == nullptr)
+        return RL_E_NOT_SUPPORTED; // no game running, or not measurable
+    adlx_int value = 0;
+    if (ADLX_FAILED(sample->FPS(&value)) || value < 0)
+        return RL_E_NOT_SUPPORTED;
+    *fps = value;
+    return RL_OK;
+}
+
 RL_API rl_status rl_metrics_get(int32_t gpu, rl_metrics* out)
 {
     if (!out)
