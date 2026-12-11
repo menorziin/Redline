@@ -28,28 +28,37 @@
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
                         <TextBlock Text="{l:Str Key=dashboard.usage}" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock x:Name="UsageText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                        <!-- Shrinks instead of wrapping when the window is narrow (3167 MHz). -->
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="52">
+                            <TextBlock x:Name="UsageText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                        </Viewbox>
                         <c:Sparkline x:Name="UsageHistory" ToolTipService.ToolTip="{l:Str Key=dashboard.history}" />
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
                         <TextBlock Text="{l:Str Key=dashboard.temperature}" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock x:Name="TempText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="52">
+                            <TextBlock x:Name="TempText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                        </Viewbox>
                         <c:Sparkline x:Name="TempHistory" ToolTipService.ToolTip="{l:Str Key=dashboard.history}" />
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
                         <TextBlock Text="{l:Str Key=dashboard.power}" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock x:Name="PowerText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="52">
+                            <TextBlock x:Name="PowerText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                        </Viewbox>
                         <c:Sparkline x:Name="PowerHistory" ToolTipService.ToolTip="{l:Str Key=dashboard.history}" />
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="3" Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
                         <TextBlock Text="{l:Str Key=dashboard.gpu_clock}" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock x:Name="ClockText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="52">
+                            <TextBlock x:Name="ClockText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                        </Viewbox>
                         <c:Sparkline x:Name="ClockHistory" ToolTipService.ToolTip="{l:Str Key=dashboard.history}" />
                     </StackPanel>
                 </Border>

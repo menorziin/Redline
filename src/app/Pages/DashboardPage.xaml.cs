@@ -1,4 +1,3 @@
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
@@ -11,24 +10,12 @@ namespace Redline.Pages;
 
 public sealed partial class DashboardPage : Page
 {
-    private readonly DispatcherQueueTimer _timer;
-
-    // History survives leaving the page and coming back, but a gap longer
-    // than a few seconds starts it over, so the graph never joins samples
-    // that were minutes apart.
-    private const int HistorySeconds = 60;
-    private static readonly Queue<double> s_usage = new(), s_temp = new(), s_power = new(), s_clock = new();
-    private static DateTime s_lastSample;
-
     public DashboardPage()
     {
         InitializeComponent();
-        _timer = DispatcherQueue.CreateTimer();
-        _timer.Interval = TimeSpan.FromSeconds(1);
-        _timer.Tick += async (_, _) => await RefreshAsync();
     }
 
-    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         if (!Gpu.IsReady)
         {
@@ -46,33 +33,27 @@ public sealed partial class DashboardPage : Page
         PowerHistory.Maximum = Gpu.MetricRange(MetricFlags.Power) is { } power ? power.Max : 350;
         ClockHistory.Maximum = Gpu.MetricRange(MetricFlags.Clock) is { } clock && clock.Max > 0 ? clock.Max : 3500;
         foreach (var graph in new[] { UsageHistory, TempHistory, PowerHistory, ClockHistory })
-            graph.Capacity = HistorySeconds;
-        if (DateTime.UtcNow - s_lastSample > TimeSpan.FromSeconds(5))
-            foreach (var q in new[] { s_usage, s_temp, s_power, s_clock })
-                q.Clear();
-        DrawHistory();
-        await RefreshAsync();
-        _timer.Start();
+            graph.Capacity = MetricsHistory.Seconds;
+        MetricsHistory.Start(DispatcherQueue);
+        MetricsHistory.Updated += Refresh;
+        Refresh();
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e) => _timer.Stop();
+    protected override void OnNavigatedFrom(NavigationEventArgs e) => MetricsHistory.Updated -= Refresh;
 
-    private async Task RefreshAsync()
+    private void Refresh()
     {
-        var m = await Task.Run(() => Gpu.ReadMetrics());
-        if (m is not { } v)
+        if (MetricsHistory.Latest is not { } v)
             return;
 
         Show(v, MetricFlags.Usage, UsageText, $"{v.UsagePct:0}%");
         Show(v, MetricFlags.Temp, TempText, $"{v.TempC:0} °C");
         Show(v, MetricFlags.Power, PowerText, $"{v.BoardPowerW:0} W");
         Show(v, MetricFlags.Clock, ClockText, $"{v.ClockMhz} MHz");
-        Record(v, MetricFlags.Usage, s_usage, v.UsagePct);
-        Record(v, MetricFlags.Temp, s_temp, v.TempC);
-        Record(v, MetricFlags.Power, s_power, v.BoardPowerW);
-        Record(v, MetricFlags.Clock, s_clock, v.ClockMhz);
-        s_lastSample = DateTime.UtcNow;
-        DrawHistory();
+        UsageHistory.SetValues(MetricsHistory.Usage);
+        TempHistory.SetValues(MetricsHistory.Temp);
+        PowerHistory.SetValues(MetricsHistory.Power);
+        ClockHistory.SetValues(MetricsHistory.Clock);
 
         Show(v, MetricFlags.VramClock, VramClockText, $"{v.VramClockMhz} MHz");
         Show(v, MetricFlags.Hotspot, HotspotText, $"{v.HotspotC:0} °C");
@@ -91,23 +72,6 @@ public sealed partial class DashboardPage : Page
             Preset.Rage => Loc.Get("preset.rage"),
             _ => Loc.Get("preset.custom"),
         };
-    }
-
-    private static void Record(Metrics m, MetricFlags flag, Queue<double> history, double value)
-    {
-        if (!m.Valid.HasFlag(flag))
-            return;
-        history.Enqueue(value);
-        while (history.Count > HistorySeconds)
-            history.Dequeue();
-    }
-
-    private void DrawHistory()
-    {
-        UsageHistory.SetValues(s_usage.ToArray());
-        TempHistory.SetValues(s_temp.ToArray());
-        PowerHistory.SetValues(s_power.ToArray());
-        ClockHistory.SetValues(s_clock.ToArray());
     }
 
     private static void Show(Metrics m, MetricFlags flag, TextBlock target, string text) =>
