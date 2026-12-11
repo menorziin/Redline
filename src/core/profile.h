@@ -14,6 +14,11 @@ struct GfxSettings {
     std::optional<int32_t> voltageMv;
 };
 
+struct VramSettings {
+    std::optional<int32_t> maxMhz;
+    std::optional<int32_t> timing; // rl_vram_timing
+};
+
 struct FanSettings {
     std::optional<bool> zeroRpm;
     std::vector<rl_fan_point> curve;
@@ -27,6 +32,7 @@ struct Profile {
     std::optional<rl_preset> preset;
     std::optional<int32_t> powerLimit;
     std::optional<GfxSettings> gfx;
+    std::optional<VramSettings> vram;
     std::optional<FanSettings> fan;
 
     bool hasCustomTuning() const
@@ -35,7 +41,7 @@ struct Profile {
         // present counts, except a fan section that keeps everything at its
         // default.
         bool customFan = fan && (!fan->curve.empty() || (fan->zeroRpm && !*fan->zeroRpm));
-        return (preset && *preset != RL_PRESET_BALANCED) || powerLimit || gfx || customFan;
+        return (preset && *preset != RL_PRESET_BALANCED) || powerLimit || gfx || vram || customFan;
     }
 };
 

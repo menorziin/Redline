@@ -9,6 +9,7 @@
 #include "SDK/Include/IDisplays.h"
 #include "SDK/Include/IGPUManualFanTuning.h"
 #include "SDK/Include/IGPUManualGFXTuning.h"
+#include "SDK/Include/IGPUManualVRAMTuning.h"
 #include "SDK/Include/IGPUManualPowerTuning.h"
 #include "SDK/Include/IGPUTuning.h"
 #include "SDK/Include/IPerformanceMonitoring.h"
@@ -152,6 +153,53 @@ void addTuning(ReportSection& s, IADLXSystem* sys, IADLXGPUPtr gpu)
             s.add("GFX interface", "IADLXManualGraphicsTuning1 (per-state tuning)");
         } else {
             s.add("GFX interface", "unknown");
+        }
+    }
+
+    // Memory: newer GPUs take one maximum clock plus a timing preset.
+    IADLXInterfacePtr vramItf;
+    res = t->GetManualVRAMTuning(gpu, &vramItf);
+    if (ADLX_FAILED(res) || vramItf == nullptr) {
+        s.add("VRAM interface", fail(res));
+    } else {
+        IADLXManualVRAMTuning2Ptr v2(vramItf);
+        if (v2 != nullptr) {
+            IADLXManualVRAMTuning2_1Ptr v21(vramItf);
+            s.add("VRAM interface", v21 != nullptr ? "IADLXManualVRAMTuning2_1" : "IADLXManualVRAMTuning2");
+            ADLX_IntRange r{};
+            adlx_int v = 0;
+            ADLX_RESULT rr = v2->GetMaxVRAMFrequencyRange(&r);
+            ADLX_RESULT vr = v2->GetMaxVRAMFrequency(&v);
+            std::string text = rangeText(rr, r, vr, v);
+            adlx_int d = 0;
+            if (v21 != nullptr && ADLX_SUCCEEDED(v21->GetMaxVRAMFrequencyDefault(&d)))
+                text += ", default " + std::to_string(d);
+            s.add("VRAM max frequency (MHz)", text);
+            adlx_bool timing = false;
+            ADLX_MEMORYTIMING_DESCRIPTION current = MEMORYTIMING_DEFAULT;
+            ADLX_RESULT tr = v2->IsSupportedMemoryTiming(&timing);
+            if (ADLX_FAILED(tr)) {
+                s.add("VRAM memory timing", fail(tr));
+            } else if (!timing) {
+                s.add("VRAM memory timing", "not supported");
+            } else {
+                std::string list;
+                IADLXMemoryTimingDescriptionListPtr descs;
+                if (ADLX_SUCCEEDED(v2->GetSupportedMemoryTimingDescriptionList(&descs)) && descs != nullptr) {
+                    for (adlx_uint i = 0; i < descs->Size(); ++i) {
+                        IADLXMemoryTimingDescriptionPtr item;
+                        ADLX_MEMORYTIMING_DESCRIPTION dd = MEMORYTIMING_DEFAULT;
+                        if (ADLX_SUCCEEDED(descs->At(i, &item)) && item != nullptr &&
+                            ADLX_SUCCEEDED(item->GetDescription(&dd)))
+                            list += (list.empty() ? "" : ", ") + std::to_string(static_cast<int>(dd));
+                    }
+                }
+                ADLX_RESULT cr = v2->GetMemoryTimingDescription(&current);
+                s.add("VRAM memory timing", "presets [" + list + "], current " +
+                                               (ADLX_SUCCEEDED(cr) ? std::to_string(static_cast<int>(current)) : fail(cr)));
+            }
+        } else {
+            s.add("VRAM interface", "IADLXManualVRAMTuning1 (per-state tuning)");
         }
     }
 

@@ -15,6 +15,7 @@
 #include "system_report.h"
 #include "SDK/Include/IGPUManualFanTuning.h"
 #include "SDK/Include/IGPUManualGFXTuning.h"
+#include "SDK/Include/IGPUManualVRAMTuning.h"
 #include "SDK/Include/IGPUManualPowerTuning.h"
 #include "SDK/Include/IGPUPresetTuning.h"
 #include "SDK/Include/IGPUTuning.h"
@@ -98,6 +99,14 @@ rl_status gfxTuning(int32_t gpu, IADLXManualGraphicsTuning2Ptr& out)
                            &IADLXGPUTuningServices::GetManualGFXTuning);
 }
 
+// Newer GPUs (RDNA 2 and later) take a single maximum memory clock;
+// older ones a list of clock states, which Redline does not expose.
+rl_status vramTuning(int32_t gpu, IADLXManualVRAMTuning2Ptr& out)
+{
+    return tuningInterface(gpu, out, &IADLXGPUTuningServices::IsSupportedManualVRAMTuning,
+                           &IADLXGPUTuningServices::GetManualVRAMTuning);
+}
+
 rl_status fanTuning(int32_t gpu, IADLXManualFanTuningPtr& out)
 {
     return tuningInterface(gpu, out, &IADLXGPUTuningServices::IsSupportedManualFanTuning,
@@ -132,6 +141,11 @@ rl_status applyProfile(const Profile& p)
         if (mask)
             track(rl_gfx_set(p.gpu, mask, p.gfx->minMhz.value_or(0), p.gfx->maxMhz.value_or(0),
                              p.gfx->voltageMv.value_or(0)));
+    }
+    if (p.vram) {
+        uint32_t mask = (p.vram->maxMhz ? RL_VRAM_MAX_FREQ : 0u) | (p.vram->timing ? RL_VRAM_TIMING : 0u);
+        if (mask)
+            track(rl_vram_set(p.gpu, mask, p.vram->maxMhz.value_or(0), p.vram->timing.value_or(0)));
     }
     if (p.powerLimit)
         track(rl_power_limit_set(p.gpu, *p.powerLimit));
@@ -545,6 +559,84 @@ RL_API rl_status rl_gfx_info_get(int32_t gpu, rl_gfx_info* info)
     return info->valid ? RL_OK : RL_E_NOT_SUPPORTED;
 }
 
+RL_API rl_status rl_vram_info_get(int32_t gpu, rl_vram_info* info)
+{
+    if (!info)
+        return RL_E_INVALID_ARG;
+    *info = {};
+    IADLXManualVRAMTuning2Ptr p;
+    rl_status st = vramTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+
+    ADLX_IntRange r{};
+    adlx_int v = 0;
+    if (ADLX_SUCCEEDED(p->GetMaxVRAMFrequencyRange(&r)) && ADLX_SUCCEEDED(p->GetMaxVRAMFrequency(&v))) {
+        info->max_freq = toRange(r);
+        info->max_freq_value = v;
+        info->valid |= RL_VRAM_MAX_FREQ;
+        IADLXManualVRAMTuning2_1Ptr p21(p);
+        adlx_int d = 0;
+        if (p21 != nullptr && ADLX_SUCCEEDED(p21->GetMaxVRAMFrequencyDefault(&d)))
+            info->max_freq_default = d;
+    }
+    adlx_bool timingSupported = false;
+    ADLX_MEMORYTIMING_DESCRIPTION timing = MEMORYTIMING_DEFAULT;
+    if (ADLX_SUCCEEDED(p->IsSupportedMemoryTiming(&timingSupported)) && timingSupported &&
+        ADLX_SUCCEEDED(p->GetMemoryTimingDescription(&timing))) {
+        info->timing = static_cast<int32_t>(timing);
+        info->valid |= RL_VRAM_TIMING;
+    }
+    return info->valid ? RL_OK : RL_E_NOT_SUPPORTED;
+}
+
+RL_API rl_status rl_vram_timings_get(int32_t gpu, int32_t* timings, int32_t capacity, int32_t* count)
+{
+    if (!count || (capacity > 0 && !timings))
+        return RL_E_INVALID_ARG;
+    *count = 0;
+    IADLXManualVRAMTuning2Ptr p;
+    rl_status st = vramTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    adlx_bool supported = false;
+    if (ADLX_FAILED(p->IsSupportedMemoryTiming(&supported)) || !supported)
+        return RL_E_NOT_SUPPORTED;
+    IADLXMemoryTimingDescriptionListPtr list;
+    ADLX_RESULT res = p->GetSupportedMemoryTimingDescriptionList(&list);
+    if (ADLX_FAILED(res) || list == nullptr)
+        return ADLX_FAILED(res) ? fromAdlx(res) : RL_E_NOT_SUPPORTED;
+    const adlx_uint size = list->Size();
+    for (adlx_uint i = 0; i < size; ++i) {
+        IADLXMemoryTimingDescriptionPtr item;
+        ADLX_MEMORYTIMING_DESCRIPTION d = MEMORYTIMING_DEFAULT;
+        if (ADLX_FAILED(list->At(i, &item)) || item == nullptr || ADLX_FAILED(item->GetDescription(&d)))
+            continue;
+        if (*count < capacity)
+            timings[*count] = static_cast<int32_t>(d);
+        ++*count;
+    }
+    return *count > capacity ? RL_E_BUFFER_TOO_SMALL : RL_OK;
+}
+
+RL_API rl_status rl_vram_set(int32_t gpu, uint32_t mask, int32_t max_freq, int32_t timing)
+{
+    if ((mask & RL_VRAM_TIMING) && (timing < RL_VRAM_TIMING_DEFAULT || timing > RL_VRAM_TIMING_LEVEL_2))
+        return RL_E_INVALID_ARG;
+    IADLXManualVRAMTuning2Ptr p;
+    rl_status st = vramTuning(gpu, p);
+    if (st != RL_OK)
+        return st;
+    ADLX_RESULT res = ADLX_OK;
+    // Timing first: a faster timing can change which clocks are stable,
+    // and the driver checks the clock against the timing in effect.
+    if (mask & RL_VRAM_TIMING)
+        res = p->SetMemoryTimingDescription(static_cast<ADLX_MEMORYTIMING_DESCRIPTION>(timing));
+    if (ADLX_SUCCEEDED(res) && (mask & RL_VRAM_MAX_FREQ))
+        res = p->SetMaxVRAMFrequency(max_freq);
+    return logged(fromAdlx(res), "vram gpu=%d mask=%u max=%d timing=%d", gpu, mask, max_freq, timing);
+}
+
 RL_API rl_status rl_gfx_set(int32_t gpu, uint32_t mask, int32_t min_freq, int32_t max_freq, int32_t voltage)
 {
     if ((mask & RL_GFX_MIN_FREQ) && (mask & RL_GFX_MAX_FREQ) && min_freq > max_freq)
@@ -815,6 +907,14 @@ RL_API rl_status rl_struct_layout(rl_struct_id which, int32_t* size, uint32_t* o
         RL_FIELD(rl_gfx_info, max_freq_default);
         RL_FIELD(rl_gfx_info, voltage_default);
         *size = sizeof(rl_gfx_info);
+        break;
+    case RL_STRUCT_VRAM_INFO:
+        RL_FIELD(rl_vram_info, valid);
+        RL_FIELD(rl_vram_info, max_freq);
+        RL_FIELD(rl_vram_info, max_freq_value);
+        RL_FIELD(rl_vram_info, max_freq_default);
+        RL_FIELD(rl_vram_info, timing);
+        *size = sizeof(rl_vram_info);
         break;
     case RL_STRUCT_DISPLAY_INFO:
         RL_FIELD(rl_display_info, width);

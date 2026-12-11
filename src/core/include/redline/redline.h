@@ -21,7 +21,7 @@ extern "C" {
 #define RL_API __declspec(dllimport)
 #endif
 
-#define RL_API_VERSION 10
+#define RL_API_VERSION 11
 
 typedef int32_t rl_status;
 
@@ -100,6 +100,34 @@ typedef struct rl_gfx_info {
     int32_t max_freq_default;
     int32_t voltage_default;
 } rl_gfx_info;
+
+/* Bits of rl_vram_info.valid and the mask of rl_vram_set. */
+enum {
+    RL_VRAM_MAX_FREQ = 1 << 0,
+    RL_VRAM_TIMING = 1 << 1,
+};
+
+/* Memory timing presets; the values are ADLX's. Which ones a GPU offers
+ * comes from rl_vram_timings_get. */
+typedef enum rl_vram_timing {
+    RL_VRAM_TIMING_DEFAULT = 0,
+    RL_VRAM_TIMING_FAST = 1,
+    RL_VRAM_TIMING_FAST_2 = 2,
+    RL_VRAM_TIMING_AUTOMATIC = 3,
+    RL_VRAM_TIMING_LEVEL_1 = 4,
+    RL_VRAM_TIMING_LEVEL_2 = 5,
+} rl_vram_timing;
+
+/* Manual VRAM tuning (newer GPUs): the highest memory clock and the
+ * memory timing preset. max_freq_default is 0 when the driver does not
+ * report it. */
+typedef struct rl_vram_info {
+    uint32_t valid;
+    rl_range max_freq;
+    int32_t max_freq_value;
+    int32_t max_freq_default;
+    int32_t timing;
+} rl_vram_info;
 
 typedef struct rl_fan_point {
     int32_t temp_c;
@@ -228,6 +256,11 @@ RL_API rl_status rl_gfx_info_get(int32_t gpu, rl_gfx_info* info);
 /* Only the controls whose bit is in mask are written. */
 RL_API rl_status rl_gfx_set(int32_t gpu, uint32_t mask, int32_t min_freq, int32_t max_freq, int32_t voltage);
 
+RL_API rl_status rl_vram_info_get(int32_t gpu, rl_vram_info* info);
+/* The timing presets this GPU offers (rl_vram_timing values). */
+RL_API rl_status rl_vram_timings_get(int32_t gpu, int32_t* timings, int32_t capacity, int32_t* count);
+RL_API rl_status rl_vram_set(int32_t gpu, uint32_t mask, int32_t max_freq, int32_t timing);
+
 /* Tuning: fans */
 RL_API rl_status rl_fan_ranges(int32_t gpu, rl_range* speed_pct, rl_range* temp_c);
 RL_API rl_status rl_fan_curve_get(int32_t gpu, rl_fan_point* points, int32_t capacity, int32_t* count);
@@ -295,6 +328,7 @@ typedef enum rl_struct_id {
     RL_STRUCT_FAN_POINT = 2,
     RL_STRUCT_GFX_INFO = 3,
     RL_STRUCT_DISPLAY_INFO = 4,
+    RL_STRUCT_VRAM_INFO = 5,
 } rl_struct_id;
 
 RL_API rl_status rl_struct_layout(rl_struct_id which, int32_t* size, uint32_t* offset_hash);

@@ -22,6 +22,18 @@ std::optional<rl_preset> presetFromName(const std::string& name)
     return std::nullopt;
 }
 
+// Names used in profile.json for rl_vram_timing.
+std::optional<int32_t> timingFromName(const std::string& name)
+{
+    if (name == "default") return RL_VRAM_TIMING_DEFAULT;
+    if (name == "fast") return RL_VRAM_TIMING_FAST;
+    if (name == "fast_2") return RL_VRAM_TIMING_FAST_2;
+    if (name == "automatic") return RL_VRAM_TIMING_AUTOMATIC;
+    if (name == "level_1") return RL_VRAM_TIMING_LEVEL_1;
+    if (name == "level_2") return RL_VRAM_TIMING_LEVEL_2;
+    return std::nullopt;
+}
+
 } // namespace
 
 rl_status loadProfile(const wchar_t* path, Profile& out)
@@ -62,6 +74,18 @@ rl_status parseProfile(const std::string& text, Profile& out)
             if (g.contains("voltage_mv") && g["voltage_mv"].is_number_integer())
                 gfx.voltageMv = g["voltage_mv"].get<int32_t>();
             out.gfx = gfx;
+        }
+        if (t.contains("vram") && t["vram"].is_object()) {
+            const json& v = t["vram"];
+            VramSettings vram;
+            if (v.contains("max_mhz") && v["max_mhz"].is_number_integer())
+                vram.maxMhz = v["max_mhz"].get<int32_t>();
+            if (v.contains("timing") && v["timing"].is_string()) {
+                vram.timing = timingFromName(v["timing"].get<std::string>());
+                if (!vram.timing)
+                    return RL_E_PARSE;
+            }
+            out.vram = vram;
         }
         if (t.contains("fan") && t["fan"].is_object()) {
             const json& f = t["fan"];

@@ -108,10 +108,24 @@ void wrongTypesAreIgnored()
 
 } // namespace
 
+void vram()
+{
+    auto p = parse(R"({"tuning": {"vram": {"max_mhz": 2700, "timing": "fast"}}})");
+    CHECK(p.vram && p.vram->maxMhz && *p.vram->maxMhz == 2700);
+    CHECK(p.vram->timing && *p.vram->timing == RL_VRAM_TIMING_FAST);
+    CHECK(p.hasCustomTuning());
+
+    auto t = parse(R"({"tuning": {"vram": {"timing": "fast_2"}}})");
+    CHECK(t.vram && !t.vram->maxMhz && t.vram->timing && *t.vram->timing == RL_VRAM_TIMING_FAST_2);
+
+    parse(R"({"tuning": {"vram": {"timing": "turbo"}}})", RL_E_PARSE);
+}
+
 int main()
 {
     emptyProfile();
     preset();
+    vram();
     manual();
     fanDefaultsAreNotCustom();
     malformed();

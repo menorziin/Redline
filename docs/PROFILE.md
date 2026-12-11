@@ -11,6 +11,7 @@ The app writes the user's tuning profile to `%APPDATA%\Redline\profile.json`. `r
     "preset": null,
     "power_limit": 10,
     "gfx": { "min_mhz": 500, "max_mhz": 3300, "voltage_mv": 1150 },
+    "vram": { "max_mhz": 2600, "timing": "fast" },
     "fan": {
       "zero_rpm": true,
       "curve": [
@@ -34,6 +35,7 @@ Rules:
 - `fan.curve` must have exactly as many points as the driver reports (usually 5).
 - `power_limit` is the percentage offset shown by the driver, not watts.
 - `gfx` values are written exactly as the driver takes them. On older GPUs they are absolute clocks and voltage. On RDNA 3/4 the driver exposes offsets instead: on the RX 9060 XT, `max_mhz` is a −500 to +1000 MHz offset, `voltage_mv` a −200 to 0 mV offset, and there is no minimum clock. Each field is optional.
+- `vram.max_mhz` is the highest memory clock as the driver takes it (absolute on the GPUs seen so far, an offset if the driver reports a range below zero). `vram.timing` is the memory timing preset: `default`, `fast`, `fast_2`, `automatic`, `level_1` or `level_2`; which ones exist depends on the GPU. Both are optional, and only values that differ from stock are written. The timing is set before the clock.
 
 ## Crash guard
 
