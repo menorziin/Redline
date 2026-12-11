@@ -8,6 +8,7 @@
   "dashboard.fan": "Ventoinha",
   "dashboard.fan_stopped": "Parada",
   "dashboard.gpu_clock": "Clock da GPU",
+  "dashboard.history": "Últimos 60 segundos",
   "dashboard.hotspot": "Hotspot",
   "dashboard.memory_clock": "Clock da memória",
   "dashboard.memory_temp": "Temperatura da memória",

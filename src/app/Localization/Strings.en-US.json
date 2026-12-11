@@ -8,6 +8,7 @@
   "dashboard.fan": "Fan",
   "dashboard.fan_stopped": "Stopped",
   "dashboard.gpu_clock": "GPU clock",
+  "dashboard.history": "Last 60 seconds",
   "dashboard.hotspot": "Hotspot",
   "dashboard.memory_clock": "Memory clock",
   "dashboard.memory_temp": "Memory temperature",
