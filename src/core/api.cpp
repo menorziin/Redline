@@ -2,6 +2,7 @@
 
 #include "redline/redline.h"
 
+#include <cstddef>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -104,6 +105,46 @@ rl_status fanTuning(int32_t gpu, IADLXManualFanTuningPtr& out)
 }
 
 } // namespace
+
+namespace redline {
+
+rl_status applyProfile(const Profile& p)
+{
+    if (p.preset)
+        return rl_preset_set(p.gpu, *p.preset);
+
+    // Start from factory settings so sections that are no longer in the
+    // profile (a custom fan curve the user turned off, for example) go
+    // back to stock instead of keeping their last value.
+    rl_tuning_reset(p.gpu);
+
+    // Keep going after a failed section so one unsupported setting does
+    // not block the rest, but report the first error.
+    rl_status first = RL_OK;
+    auto track = [&](rl_status st) {
+        if (first == RL_OK && st != RL_OK)
+            first = st;
+    };
+
+    if (p.gfx) {
+        uint32_t mask = (p.gfx->minMhz ? RL_GFX_MIN_FREQ : 0u) | (p.gfx->maxMhz ? RL_GFX_MAX_FREQ : 0u)
+            | (p.gfx->voltageMv ? RL_GFX_VOLTAGE : 0u);
+        if (mask)
+            track(rl_gfx_set(p.gpu, mask, p.gfx->minMhz.value_or(0), p.gfx->maxMhz.value_or(0),
+                             p.gfx->voltageMv.value_or(0)));
+    }
+    if (p.powerLimit)
+        track(rl_power_limit_set(p.gpu, *p.powerLimit));
+    if (p.fan) {
+        if (!p.fan->curve.empty())
+            track(rl_fan_curve_set(p.gpu, p.fan->curve.data(), static_cast<int32_t>(p.fan->curve.size())));
+        if (p.fan->zeroRpm)
+            track(rl_fan_zero_rpm_set(p.gpu, *p.fan->zeroRpm ? 1 : 0));
+    }
+    return first;
+}
+
+} // namespace redline
 
 extern "C" {
 
@@ -651,6 +692,14 @@ RL_API rl_status rl_profile_needs_reapply(const wchar_t* path, int32_t* needed)
     return RL_OK;
 }
 
+RL_API rl_status rl_profile_validate(const wchar_t* path)
+{
+    if (!path)
+        return RL_E_INVALID_ARG;
+    redline::Profile profile;
+    return redline::loadProfile(path, profile);
+}
+
 RL_API rl_status rl_profile_apply_on_startup(const wchar_t* path, int32_t* enabled)
 {
     if (!path || !enabled)
@@ -661,6 +710,64 @@ RL_API rl_status rl_profile_apply_on_startup(const wchar_t* path, int32_t* enabl
     if (st != RL_OK)
         return st;
     *enabled = profile.applyOnStartup ? 1 : 0;
+    return RL_OK;
+}
+
+RL_API rl_status rl_struct_layout(rl_struct_id which, int32_t* size, uint32_t* offset_hash)
+{
+    if (!size || !offset_hash)
+        return RL_E_INVALID_ARG;
+    // FNV-1a over the field offsets, in declaration order.
+    uint32_t h = 2166136261u;
+    auto mix = [&](size_t offset) {
+        h ^= static_cast<uint32_t>(offset);
+        h *= 16777619u;
+    };
+#define RL_FIELD(type, field) mix(offsetof(type, field))
+    switch (which) {
+    case RL_STRUCT_RANGE:
+        RL_FIELD(rl_range, min);
+        RL_FIELD(rl_range, max);
+        RL_FIELD(rl_range, step);
+        *size = sizeof(rl_range);
+        break;
+    case RL_STRUCT_METRICS:
+        RL_FIELD(rl_metrics, valid);
+        RL_FIELD(rl_metrics, usage_pct);
+        RL_FIELD(rl_metrics, clock_mhz);
+        RL_FIELD(rl_metrics, vram_clock_mhz);
+        RL_FIELD(rl_metrics, temp_c);
+        RL_FIELD(rl_metrics, hotspot_c);
+        RL_FIELD(rl_metrics, mem_temp_c);
+        RL_FIELD(rl_metrics, board_power_w);
+        RL_FIELD(rl_metrics, fan_rpm);
+        RL_FIELD(rl_metrics, vram_used_mb);
+        RL_FIELD(rl_metrics, voltage_mv);
+        *size = sizeof(rl_metrics);
+        break;
+    case RL_STRUCT_FAN_POINT:
+        RL_FIELD(rl_fan_point, temp_c);
+        RL_FIELD(rl_fan_point, speed_pct);
+        *size = sizeof(rl_fan_point);
+        break;
+    case RL_STRUCT_GFX_INFO:
+        RL_FIELD(rl_gfx_info, valid);
+        RL_FIELD(rl_gfx_info, min_freq);
+        RL_FIELD(rl_gfx_info, max_freq);
+        RL_FIELD(rl_gfx_info, voltage);
+        RL_FIELD(rl_gfx_info, min_freq_value);
+        RL_FIELD(rl_gfx_info, max_freq_value);
+        RL_FIELD(rl_gfx_info, voltage_value);
+        RL_FIELD(rl_gfx_info, min_freq_default);
+        RL_FIELD(rl_gfx_info, max_freq_default);
+        RL_FIELD(rl_gfx_info, voltage_default);
+        *size = sizeof(rl_gfx_info);
+        break;
+    default:
+        return RL_E_INVALID_ARG;
+    }
+#undef RL_FIELD
+    *offset_hash = h;
     return RL_OK;
 }
 

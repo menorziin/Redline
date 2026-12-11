@@ -21,7 +21,7 @@ extern "C" {
 #define RL_API __declspec(dllimport)
 #endif
 
-#define RL_API_VERSION 6
+#define RL_API_VERSION 7
 
 typedef int32_t rl_status;
 
@@ -208,6 +208,8 @@ RL_API rl_status rl_stress_state_get(rl_stress_state* state);
 RL_API rl_status rl_profile_apply(const wchar_t* path);
 RL_API rl_status rl_profile_needs_reapply(const wchar_t* path, int32_t* needed);
 /* Whether the service should apply the profile when it starts. */
+/* Parses a profile without touching the driver. */
+RL_API rl_status rl_profile_validate(const wchar_t* path);
 RL_API rl_status rl_profile_apply_on_startup(const wchar_t* path, int32_t* enabled);
 
 /*
@@ -223,6 +225,21 @@ enum {
 
 RL_API rl_status rl_log_open(const wchar_t* path, const char* component);
 RL_API void rl_log_write(int32_t level, const char* message);
+
+/*
+ * Layout of the structs in this header as the core was compiled, so
+ * callers in other languages can check their declarations match: size
+ * and a hash of the field offsets in declaration order. Works without a
+ * GPU or driver.
+ */
+typedef enum rl_struct_id {
+    RL_STRUCT_RANGE = 0,
+    RL_STRUCT_METRICS = 1,
+    RL_STRUCT_FAN_POINT = 2,
+    RL_STRUCT_GFX_INFO = 3,
+} rl_struct_id;
+
+RL_API rl_status rl_struct_layout(rl_struct_id which, int32_t* size, uint32_t* offset_hash);
 
 /* Human-readable capability report (same text as redline-probe). */
 RL_API rl_status rl_report(char* buf, int32_t len, int32_t* needed);

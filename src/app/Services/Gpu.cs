@@ -46,6 +46,12 @@ public static class Gpu
                     InitStatus = RL_E_NOT_SUPPORTED;
                     return false;
                 }
+                if (!LayoutsMatch())
+                {
+                    InitStatus = RL_E_NOT_SUPPORTED;
+                    Log.Error("redline_core.dll struct layouts do not match the app; refusing to talk to the driver");
+                    return false;
+                }
                 InitStatus = rl_init();
             }
             catch (DllNotFoundException)
@@ -71,6 +77,25 @@ public static class Gpu
             IsReady = true;
             return true;
         }
+    }
+
+    // A mismatch means the app and the DLL come from different builds;
+    // reading structs through it would return garbage.
+    private static bool LayoutsMatch()
+    {
+        (StructId Id, Type Type)[] structs =
+        [
+            (StructId.Range, typeof(RedlineNative.Range)),
+            (StructId.Metrics, typeof(Metrics)),
+            (StructId.FanPoint, typeof(FanPoint)),
+            (StructId.GfxInfo, typeof(GfxInfo)),
+        ];
+        foreach (var (id, type) in structs)
+        {
+            if (rl_struct_layout(id, out int size, out _) != RL_OK || size != Marshal.SizeOf(type))
+                return false;
+        }
+        return true;
     }
 
     public static void Shutdown()

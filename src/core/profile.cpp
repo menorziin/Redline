@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -28,8 +29,13 @@ rl_status loadProfile(const wchar_t* path, Profile& out)
     std::ifstream in{std::filesystem::path(path), std::ios::binary};
     if (!in)
         return RL_E_IO;
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return parseProfile(text, out);
+}
 
-    json j = json::parse(in, nullptr, /*allow_exceptions=*/false);
+rl_status parseProfile(const std::string& text, Profile& out)
+{
+    json j = json::parse(text, nullptr, /*allow_exceptions=*/false);
     if (j.is_discarded() || !j.is_object())
         return RL_E_PARSE;
 
@@ -72,42 +78,6 @@ rl_status loadProfile(const wchar_t* path, Profile& out)
         return RL_E_PARSE;
     }
     return RL_OK;
-}
-
-rl_status applyProfile(const Profile& p)
-{
-    if (p.preset)
-        return rl_preset_set(p.gpu, *p.preset);
-
-    // Start from factory settings so sections that are no longer in the
-    // profile (a custom fan curve the user turned off, for example) go
-    // back to stock instead of keeping their last value.
-    rl_tuning_reset(p.gpu);
-
-    // Keep going after a failed section so one unsupported setting does
-    // not block the rest, but report the first error.
-    rl_status first = RL_OK;
-    auto track = [&](rl_status st) {
-        if (first == RL_OK && st != RL_OK)
-            first = st;
-    };
-
-    if (p.gfx) {
-        uint32_t mask = (p.gfx->minMhz ? RL_GFX_MIN_FREQ : 0u) | (p.gfx->maxMhz ? RL_GFX_MAX_FREQ : 0u)
-            | (p.gfx->voltageMv ? RL_GFX_VOLTAGE : 0u);
-        if (mask)
-            track(rl_gfx_set(p.gpu, mask, p.gfx->minMhz.value_or(0), p.gfx->maxMhz.value_or(0),
-                             p.gfx->voltageMv.value_or(0)));
-    }
-    if (p.powerLimit)
-        track(rl_power_limit_set(p.gpu, *p.powerLimit));
-    if (p.fan) {
-        if (!p.fan->curve.empty())
-            track(rl_fan_curve_set(p.gpu, p.fan->curve.data(), static_cast<int32_t>(p.fan->curve.size())));
-        if (p.fan->zeroRpm)
-            track(rl_fan_zero_rpm_set(p.gpu, *p.fan->zeroRpm ? 1 : 0));
-    }
-    return first;
 }
 
 } // namespace redline

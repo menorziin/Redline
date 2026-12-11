@@ -33,6 +33,12 @@ jobs:
       - name: Build native
         run: cmake --build build --config Release --parallel
 
+      - name: Native tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Interop tests
+        run: dotnet test tests/managed/Redline.Tests.csproj -c Release -p:Platform=x64
+
       - name: Publish app
         run: >
           dotnet publish src/app/Redline.App.csproj -c Release -r win-x64 --self-contained

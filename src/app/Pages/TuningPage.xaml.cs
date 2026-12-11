@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Redline.Localization;
 using Redline.Native;
+using Redline.Shared;
 using Redline.Services;
 using static Redline.Native.RedlineNative;
 

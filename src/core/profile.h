@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "redline/redline.h"
@@ -38,9 +39,11 @@ struct Profile {
     }
 };
 
+// Parsing only; no driver access, so it is unit tested on its own.
 rl_status loadProfile(const wchar_t* path, Profile& out);
+rl_status parseProfile(const std::string& text, Profile& out);
 // A preset and manual tuning are mutually exclusive in the driver, so a
-// profile with a preset applies only the preset.
+// profile with a preset applies only the preset. Lives in api.cpp.
 rl_status applyProfile(const Profile& profile);
 
 } // namespace redline

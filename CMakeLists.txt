@@ -22,3 +22,6 @@ include(cmake/FetchDeps.cmake)
 add_subdirectory(src/core)
 add_subdirectory(tools/probe)
 add_subdirectory(src/service)
+
+enable_testing()
+add_subdirectory(tests/native)
