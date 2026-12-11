@@ -101,6 +101,15 @@ public sealed partial class DisplayPage : Page
             }
             labels.Add(label);
         }
+        // Still the same (same model, connector and resolution): number them.
+        for (int i = 0; i < count; i++)
+        {
+            string label = labels[i];
+            var same = Enumerable.Range(0, count).Where(j => labels[j] == label).ToList();
+            if (same.Count > 1)
+                for (int k = 0; k < same.Count; k++)
+                    labels[same[k]] = $"{label} {k + 1}";
+        }
         return labels;
     }
 
