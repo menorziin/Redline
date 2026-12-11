@@ -29,6 +29,8 @@ public sealed partial class TuningPage : Page
     private GfxInfo? _gfx;
     private Profile? _saved;
     private bool _powerSupported;
+    private VramInfo? _vram;
+    private readonly List<VramTiming> _vramTimings = [];
     private bool _fanSupported;
     private bool _zeroRpmSupported;
 
@@ -227,6 +229,32 @@ public sealed partial class TuningPage : Page
                 Loc.Get(volt.Min < 0 ? "tuning.voltage_offset" : "tuning.voltage"), "mV", g.VoltageDefault, signed: volt.Min < 0);
         }
 
+        // VRAM: the highest memory clock and the timing preset, each on its
+        // own like the GPU sliders.
+        _vram = Gpu.Vram();
+        VramFlags vramValid = _vram?.Valid ?? 0;
+        Show(VramPanel, VramUnsupported, vramValid != 0);
+        if (_vram is { } vr)
+        {
+            var vclock = IntRange.From(vr.MaxFreq);
+            SetupSlider(VramClockSlider, vramValid.HasFlag(VramFlags.MaxFreq), vclock, vr.MaxFreqValue,
+                Loc.Get(vclock.Min < 0 ? "tuning.vram.max_freq_offset" : "tuning.vram.max_freq"), "MHz",
+                vr.MaxFreqDefault, signed: vclock.Min < 0);
+
+            _vramTimings.Clear();
+            VramTimingBox.Items.Clear();
+            if (vramValid.HasFlag(VramFlags.Timing))
+            {
+                _vramTimings.AddRange(Gpu.VramTimings());
+                if (!_vramTimings.Contains(vr.Timing))
+                    _vramTimings.Insert(0, vr.Timing);
+                foreach (var t in _vramTimings)
+                    VramTimingBox.Items.Add(Loc.Get($"tuning.vram.timing.{TimingKey(t)}"));
+                VramTimingBox.SelectedIndex = _vramTimings.IndexOf(vr.Timing);
+            }
+            VramTimingBox.Visibility = _vramTimings.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         // Power
         var powerRange = Gpu.PowerLimitRange();
         var power = Gpu.PowerLimit();
@@ -278,12 +306,14 @@ public sealed partial class TuningPage : Page
         slider == MinClockSlider ? MinClockRow
         : slider == MaxClockSlider ? MaxClockRow
         : slider == VoltageSlider ? VoltageRow
+        : slider == VramClockSlider ? VramClockRow
         : PowerRow;
 
     private NumberBox BoxFor(Slider slider) =>
         slider == MinClockSlider ? MinClockBox
         : slider == MaxClockSlider ? MaxClockBox
         : slider == VoltageSlider ? VoltageBox
+        : slider == VramClockSlider ? VramClockBox
         : PowerBox;
 
     private bool _syncing;
@@ -486,6 +516,29 @@ public sealed partial class TuningPage : Page
             if (gfx.MinMhz is not null || gfx.MaxMhz is not null || gfx.VoltageMv is not null)
                 profile.Tuning.Gfx = gfx;
         }
+        if (_vram is { } v && v.Valid != 0)
+        {
+            int? clock = null;
+            if (v.Valid.HasFlag(VramFlags.MaxFreq))
+            {
+                // Same rule as the GPU clock: stock is 0 for an offset, the
+                // driver default when known, otherwise what was loaded.
+                int value = (int)VramClockSlider.Value;
+                bool changed = v.MaxFreq.Min < 0 ? value != 0
+                    : v.MaxFreqDefault != 0 ? value != v.MaxFreqDefault
+                    : value != v.MaxFreqValue || _saved?.Tuning.Vram?.MaxMhz is not null;
+                clock = changed ? value : null;
+            }
+            string? timing = null;
+            if (VramTimingBox.Visibility == Visibility.Visible && VramTimingBox.SelectedIndex >= 0)
+            {
+                var t = _vramTimings[VramTimingBox.SelectedIndex];
+                if (t != VramTiming.Default)
+                    timing = TimingKey(t);
+            }
+            if (clock is not null || timing is not null)
+                profile.Tuning.Vram = new VramSection { MaxMhz = clock, Timing = timing };
+        }
         if (_powerSupported && (int)PowerSlider.Value != 0)
             profile.Tuning.PowerLimit = (int)PowerSlider.Value;
 
@@ -503,6 +556,17 @@ public sealed partial class TuningPage : Page
         }
         return profile;
     }
+
+    // Names shared with profile.json and the string keys.
+    private static string TimingKey(VramTiming t) => t switch
+    {
+        VramTiming.Fast => "fast",
+        VramTiming.Fast2 => "fast_2",
+        VramTiming.Automatic => "automatic",
+        VramTiming.Level1 => "level_1",
+        VramTiming.Level2 => "level_2",
+        _ => "default",
+    };
 
     private string? Validate()
     {

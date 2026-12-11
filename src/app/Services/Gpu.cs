@@ -94,6 +94,7 @@ public static class Gpu
             (StructId.FanPoint, typeof(FanPoint)),
             (StructId.GfxInfo, typeof(GfxInfo)),
             (StructId.DisplayInfo, typeof(DisplayInfo)),
+            (StructId.VramInfo, typeof(VramInfo)),
         ];
         foreach (var (id, type) in structs)
         {
@@ -271,6 +272,25 @@ public static class Gpu
     {
         lock (Lock)
             return IsReady && rl_gfx_info_get(Index, out var info) == RL_OK ? info : null;
+    }
+
+    public static VramInfo? Vram()
+    {
+        lock (Lock)
+            return IsReady && rl_vram_info_get(Index, out var info) == RL_OK ? info : null;
+    }
+
+    public static IReadOnlyList<VramTiming> VramTimings()
+    {
+        lock (Lock)
+        {
+            if (!IsReady)
+                return [];
+            var buf = new int[8];
+            if (rl_vram_timings_get(Index, buf, buf.Length, out int count) != RL_OK)
+                return [];
+            return buf.Take(count).Select(t => (VramTiming)t).ToList();
+        }
     }
 
     public static (IntRange Speed, IntRange Temp)? FanRanges()

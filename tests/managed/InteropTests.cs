@@ -36,6 +36,7 @@ public class InteropTests
     [InlineData(StructId.FanPoint, typeof(FanPoint))]
     [InlineData(StructId.GfxInfo, typeof(GfxInfo))]
     [InlineData(StructId.DisplayInfo, typeof(DisplayInfo))]
+    [InlineData(StructId.VramInfo, typeof(VramInfo))]
     public void StructLayoutMatchesNative(StructId id, Type type)
     {
         Assert.Equal(RL_OK, rl_struct_layout(id, out int nativeSize, out uint nativeHash));

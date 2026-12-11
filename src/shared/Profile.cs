@@ -17,6 +17,7 @@ public sealed class TuningSection
     [JsonPropertyName("preset")] public string? Preset { get; set; }
     [JsonPropertyName("power_limit")] public int? PowerLimit { get; set; }
     [JsonPropertyName("gfx")] public GfxSection? Gfx { get; set; }
+    [JsonPropertyName("vram")] public VramSection? Vram { get; set; }
     [JsonPropertyName("fan")] public FanSection? Fan { get; set; }
 }
 
@@ -25,6 +26,13 @@ public sealed class GfxSection
     [JsonPropertyName("min_mhz")] public int? MinMhz { get; set; }
     [JsonPropertyName("max_mhz")] public int? MaxMhz { get; set; }
     [JsonPropertyName("voltage_mv")] public int? VoltageMv { get; set; }
+}
+
+public sealed class VramSection
+{
+    [JsonPropertyName("max_mhz")] public int? MaxMhz { get; set; }
+    // default, fast, fast_2, automatic, level_1, level_2
+    [JsonPropertyName("timing")] public string? Timing { get; set; }
 }
 
 public sealed class FanSection

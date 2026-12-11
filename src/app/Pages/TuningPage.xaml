@@ -75,6 +75,28 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- VRAM -->
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="{l:Str Key=tuning.vram}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="VramUnsupported" Text="{l:Str Key=tuning.vram.unsupported}"
+                                       Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
+                            <StackPanel x:Name="VramPanel" Spacing="8">
+                                <Grid x:Name="VramClockRow" ColumnSpacing="12" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Slider x:Name="VramClockSlider" />
+                                    <NumberBox x:Name="VramClockBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
+                                               SpinButtonPlacementMode="Compact" />
+                                </Grid>
+                                <ComboBox x:Name="VramTimingBox" Header="{l:Str Key=tuning.vram.timing}" MinWidth="240"
+                                          Visibility="Collapsed" SelectionChanged="AnyChange" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Power -->
                     <Border Style="{StaticResource CardBorderStyle}">
                         <StackPanel Spacing="12">

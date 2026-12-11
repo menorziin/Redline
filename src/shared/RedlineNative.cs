@@ -7,7 +7,7 @@ public static class RedlineNative
 {
     private const string Dll = "redline_core.dll";
 
-    public const int ApiVersion = 10;
+    public const int ApiVersion = 11;
 
     public const int RL_OK = 0;
     public const int RL_E_NOT_INITIALIZED = -1;
@@ -158,6 +158,34 @@ public static class RedlineNative
         public int VoltageDefault;
     }
 
+    [Flags]
+    public enum VramFlags : uint
+    {
+        MaxFreq = 1 << 0,
+        Timing = 1 << 1,
+    }
+
+    // Memory timing presets, with ADLX's values.
+    public enum VramTiming
+    {
+        Default = 0,
+        Fast = 1,
+        Fast2 = 2,
+        Automatic = 3,
+        Level1 = 4,
+        Level2 = 5,
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct VramInfo
+    {
+        public VramFlags Valid;
+        public Range MaxFreq;
+        public int MaxFreqValue;
+        public int MaxFreqDefault;
+        public VramTiming Timing;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct FanPoint
     {
@@ -206,6 +234,9 @@ public static class RedlineNative
 
     [DllImport(Dll)] public static extern int rl_gfx_info_get(int gpu, out GfxInfo info);
     [DllImport(Dll)] public static extern int rl_gfx_set(int gpu, GfxFlags mask, int minFreq, int maxFreq, int voltage);
+    [DllImport(Dll)] public static extern int rl_vram_info_get(int gpu, out VramInfo info);
+    [DllImport(Dll)] public static extern int rl_vram_timings_get(int gpu, [Out] int[] timings, int capacity, out int count);
+    [DllImport(Dll)] public static extern int rl_vram_set(int gpu, VramFlags mask, int maxFreq, int timing);
 
     [DllImport(Dll)] public static extern int rl_fan_ranges(int gpu, out Range speedPct, out Range tempC);
     [DllImport(Dll)] public static extern int rl_fan_curve_get(int gpu, [Out] FanPoint[] points, int capacity, out int count);
@@ -234,6 +265,7 @@ public static class RedlineNative
         FanPoint = 2,
         GfxInfo = 3,
         DisplayInfo = 4,
+        VramInfo = 5,
     }
 
     [DllImport(Dll)] public static extern int rl_struct_layout(StructId which, out int size, out uint offsetHash);
