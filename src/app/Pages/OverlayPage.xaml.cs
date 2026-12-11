@@ -144,6 +144,11 @@ public sealed partial class OverlayPage : Page
             UpdateHotkeyButton();
             return;
         }
+        // Pressing Ctrl and Alt along with the key is natural: wait for it.
+        if (key is VirtualKey.Control or VirtualKey.Menu or VirtualKey.Shift or VirtualKey.LeftControl
+            or VirtualKey.RightControl or VirtualKey.LeftMenu or VirtualKey.RightMenu or VirtualKey.LeftShift
+            or VirtualKey.RightShift or VirtualKey.LeftWindows or VirtualKey.RightWindows)
+            return;
         if (!IsAllowedKey(key))
         {
             ShowHotkeyMessage(InfoBarSeverity.Warning, Loc.Get("overlay.hotkey.invalid_key"));

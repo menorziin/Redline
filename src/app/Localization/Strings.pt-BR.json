@@ -131,7 +131,7 @@
   "overlay.hotkey.invalid_key": "Use uma letra, um número ou uma tecla de F1 a F12.",
   "overlay.hotkey.press": "Aperte uma tecla…",
   "overlay.hotkey.reset": "Restaurar",
-  "overlay.hotkey.taken": "O atalho {0} está em uso por outro programa. Escolha outra combinação.",
+  "overlay.hotkey.taken": "O atalho {0} está em uso por outro programa. Escolha outra tecla.",
   "overlay.metric.cpu_usage": "Uso da CPU",
   "overlay.metric.fan": "Ventoinha da GPU",
   "overlay.metric.fps": "FPS",

@@ -131,7 +131,7 @@
   "overlay.hotkey.invalid_key": "Use a letter, a digit or an F1 to F12 key.",
   "overlay.hotkey.press": "Press a key…",
   "overlay.hotkey.reset": "Reset",
-  "overlay.hotkey.taken": "{0} is in use by another program. Pick another combination.",
+  "overlay.hotkey.taken": "{0} is in use by another program. Pick another key.",
   "overlay.metric.cpu_usage": "CPU usage",
   "overlay.metric.fan": "GPU fan",
   "overlay.metric.fps": "FPS",
