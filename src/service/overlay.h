@@ -51,6 +51,9 @@ void overlaySetConfig(const OverlayConfig& config);
 // Hotkey: hides or shows the overlay for this session without changing
 // the saved setting.
 void overlayToggle();
+// Where the overlay is on screen, if it is showing on that monitor, so
+// the FSR 4 notice can stay clear of it.
+bool overlayBounds(HMONITOR monitor, RECT* out);
 void overlayStop();
 
 } // namespace redline

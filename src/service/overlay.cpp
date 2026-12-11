@@ -231,9 +231,11 @@ void place()
     const bool top = g.config.corner == OverlayCorner::TopLeft || g.config.corner == OverlayCorner::TopRight;
     const int x = left ? area.left + scaled(kMargin) : area.right - width - scaled(kMargin);
     const int y = top ? area.top + scaled(kMargin) : area.bottom - height - scaled(kMargin);
-    // Re-asserted every tick: a game or another topmost window can end up
-    // above it otherwise.
-    SetWindowPos(g.hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    // Brought to the top when it appears; after that only moved, so it
+    // does not climb over the FSR 4 notice, which is shown later and so
+    // sits above it.
+    const UINT zorder = IsWindowVisible(g.hwnd) ? SWP_NOZORDER : 0;
+    SetWindowPos(g.hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW | zorder);
 }
 
 void refresh()
@@ -325,6 +327,15 @@ void overlayToggle()
     g.sessionVisible = !visible();
     rl_log_write(RL_LOG_INFO, *g.sessionVisible ? "overlay shown (hotkey)" : "overlay hidden (hotkey)");
     refresh();
+}
+
+bool overlayBounds(HMONITOR monitor, RECT* out)
+{
+    if (!g.hwnd || !out || !IsWindowVisible(g.hwnd))
+        return false;
+    if (MonitorFromWindow(g.hwnd, MONITOR_DEFAULTTONULL) != monitor)
+        return false;
+    return GetWindowRect(g.hwnd, out) != FALSE;
 }
 
 void overlayStop()

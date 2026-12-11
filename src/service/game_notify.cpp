@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "overlay.h"
 #include "redline/redline.h"
 
 namespace fs = std::filesystem;
@@ -206,7 +207,12 @@ void showToast()
     // Top-right corner of the monitor the game is on, where AMD Software
     // puts its own notice. rcMonitor, not rcWork: the game covers the taskbar.
     const int x = mi.rcMonitor.right - width - scaled(kMargin);
-    const int y = mi.rcMonitor.top + scaled(kMargin);
+    int y = mi.rcMonitor.top + scaled(kMargin);
+    // The performance overlay can sit in the same corner: go just below it
+    // instead of covering it.
+    RECT notice{x, y, x + width, y + height}, overlay{}, overlap{};
+    if (overlayBounds(g.monitor, &overlay) && IntersectRect(&overlap, &notice, &overlay))
+        y = overlay.bottom + scaled(kMargin) / 2;
     SetLayeredWindowAttributes(g.toast, 0, 0, LWA_ALPHA);
     SetWindowPos(g.toast, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     InvalidateRect(g.toast, nullptr, TRUE);
