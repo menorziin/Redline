@@ -32,6 +32,11 @@ public sealed partial class DashboardPage : Page
         string vram = Gpu.VramTotalMb > 0 ? $" · {Gpu.VramTotalMb / 1024.0:0.#} GB" : "";
         string driver = string.IsNullOrEmpty(Gpu.SoftwareVersion) ? Gpu.DriverVersion : Gpu.SoftwareVersion;
         GpuLine.Text = $"{Gpu.Name}{vram} · {Loc.Format("dashboard.driver", driver)}";
+        // Scale the gauges to what this card can reach, as reported by the driver.
+        if (Gpu.MetricRange(MetricFlags.Power) is { } power)
+            PowerBar.Maximum = power.Max;
+        if (Gpu.MetricRange(MetricFlags.Temp) is { } temp)
+            TempBar.Maximum = temp.Max;
         await RefreshAsync();
         _timer.Start();
     }

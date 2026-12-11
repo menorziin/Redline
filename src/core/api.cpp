@@ -355,6 +355,39 @@ RL_API rl_status rl_metrics_get(int32_t gpu, rl_metrics* out)
     return RL_OK;
 }
 
+RL_API rl_status rl_metric_range(int32_t gpu, uint32_t metric, int32_t* min, int32_t* max)
+{
+    if (!min || !max)
+        return RL_E_INVALID_ARG;
+    *min = *max = 0;
+    IADLXGPUPtr g;
+    rl_status st = gpuAt(gpu, g);
+    if (st != RL_OK)
+        return st;
+    if (g_state->perf == nullptr)
+        return RL_E_NOT_SUPPORTED;
+    IADLXGPUMetricsSupportPtr support;
+    ADLX_RESULT res = g_state->perf->GetSupportedGPUMetrics(g, &support);
+    if (ADLX_FAILED(res) || support == nullptr)
+        return fromAdlx(res);
+    adlx_int lo = 0, hi = 0;
+    switch (metric) {
+    case RL_METRIC_USAGE: res = support->GetGPUUsageRange(&lo, &hi); break;
+    case RL_METRIC_CLOCK: res = support->GetGPUClockSpeedRange(&lo, &hi); break;
+    case RL_METRIC_VRAM_CLOCK: res = support->GetGPUVRAMClockSpeedRange(&lo, &hi); break;
+    case RL_METRIC_TEMP: res = support->GetGPUTemperatureRange(&lo, &hi); break;
+    case RL_METRIC_HOTSPOT: res = support->GetGPUHotspotTemperatureRange(&lo, &hi); break;
+    case RL_METRIC_POWER: res = support->GetGPUTotalBoardPowerRange(&lo, &hi); break;
+    case RL_METRIC_FAN: res = support->GetGPUFanSpeedRange(&lo, &hi); break;
+    case RL_METRIC_VRAM: res = support->GetGPUVRAMRange(&lo, &hi); break;
+    case RL_METRIC_VOLTAGE: res = support->GetGPUVoltageRange(&lo, &hi); break;
+    default: return RL_E_INVALID_ARG;
+    }
+    *min = lo;
+    *max = hi;
+    return fromAdlx(res);
+}
+
 RL_API rl_status rl_preset_supported(int32_t gpu, rl_preset preset, int32_t* supported)
 {
     if (!supported)

@@ -26,16 +26,15 @@ public sealed partial class TuningPage : Page
     private readonly List<(NumberBox Temp, NumberBox Speed)> _fanRows = [];
     private bool _gfxSupported;
     private GfxInfo? _gfx;
+    private Profile? _saved;
     private bool _powerSupported;
     private bool _fanSupported;
     private bool _zeroRpmSupported;
 
     private static readonly int[] StressMinutes = [1, 5, 10, 20, 30];
     private readonly DispatcherQueueTimer _stressTimer;
-    // The test keeps running in the driver even if the user leaves the
-    // page, so its timing is kept per process, not per page instance.
-    private static DateTime _stressStarted;
-    private static TimeSpan _stressLength;
+    // Survives leaving the page and restarting the app (see StressSession).
+    private static StressSession? _stress;
 
     public TuningPage()
     {
@@ -52,7 +51,8 @@ public sealed partial class TuningPage : Page
     {
         Load();
         StressCard.Visibility = Gpu.IsStressTestSupported() ? Visibility.Visible : Visibility.Collapsed;
-        if (Gpu.StressTestState() == StressState.Running)
+        _stress ??= StressSession.Load();
+        if (Gpu.StressTestState() == StressState.Running || _stress is { IsActive: true })
             _stressTimer.Start();
         UpdateStress();
     }
@@ -76,8 +76,7 @@ public sealed partial class TuningPage : Page
         try
         {
             Gpu.StartStressTest(minutes * 60);
-            _stressStarted = DateTime.Now;
-            _stressLength = TimeSpan.FromMinutes(minutes);
+            _stress = StressSession.Start(minutes * 60);
             StressResult.IsOpen = false;
             _stressTimer.Start();
             UpdateStress();
@@ -91,17 +90,20 @@ public sealed partial class TuningPage : Page
     private void UpdateStress()
     {
         StressState state = Gpu.StressTestState();
-        bool running = state == StressState.Running;
+        // A test started by an earlier run of the app is still going if its
+        // time is not up; this process just will not get its result.
+        bool running = state == StressState.Running || (state == StressState.Idle && _stress is { IsActive: true });
         StressButton.IsEnabled = !running;
         StressDuration.IsEnabled = !running;
         StressProgressPanel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
 
         if (running)
         {
-            TimeSpan elapsed = DateTime.Now - _stressStarted;
-            double fraction = _stressLength > TimeSpan.Zero ? Math.Clamp(elapsed / _stressLength, 0, 1) : 0;
+            TimeSpan length = TimeSpan.FromSeconds(_stress?.Seconds ?? 0);
+            TimeSpan elapsed = _stress is null ? TimeSpan.Zero : DateTime.UtcNow - _stress.StartedUtc;
+            double fraction = length > TimeSpan.Zero ? Math.Clamp(elapsed / length, 0, 1) : 0;
             StressProgress.Value = fraction;
-            TimeSpan left = _stressLength - elapsed;
+            TimeSpan left = length - elapsed;
             if (left < TimeSpan.Zero)
                 left = TimeSpan.Zero;
             string metrics = "";
@@ -112,6 +114,11 @@ public sealed partial class TuningPage : Page
         }
 
         _stressTimer.Stop();
+        if (state != StressState.Idle || _stress is { IsActive: false })
+        {
+            StressSession.Clear();
+            _stress = null;
+        }
         if (state == StressState.Passed && !StressResult.IsOpen)
             ShowStressResult(InfoBarSeverity.Success, Loc.Get("stress.passed"), Loc.Get("stress.passed.message"));
         else if (state == StressState.Failed && !StressResult.IsOpen)
@@ -176,6 +183,7 @@ public sealed partial class TuningPage : Page
         }
 
         Profile? profile = ProfileStore.Load();
+        _saved = profile;
 
         // Presets
         _availablePresets.Clear();
@@ -371,19 +379,26 @@ public sealed partial class TuningPage : Page
         // fights the driver over settings the user did not change.
         if (_gfx is { } g && g.Valid != 0)
         {
-            int? Changed(GfxFlags flag, Slider slider, RedlineNative.Range range, int defaultValue)
+            // Offsets are stock at 0. Absolute values are stock at the driver
+            // default when it reports one; otherwise keep a value only if the
+            // user moved it or the saved profile already had it.
+            int? Changed(GfxFlags flag, Slider slider, RedlineNative.Range range, int defaultValue, int loadedValue,
+                         int? savedValue)
             {
                 if (!g.Valid.HasFlag(flag))
                     return null;
                 int v = (int)slider.Value;
-                int stock = range.Min < 0 ? 0 : defaultValue;
-                return stock != 0 || range.Min < 0 ? (v != stock ? v : null) : v;
+                if (range.Min < 0)
+                    return v != 0 ? v : null;
+                if (defaultValue != 0)
+                    return v != defaultValue ? v : null;
+                return v != loadedValue || savedValue is not null ? v : null;
             }
             var gfx = new GfxSection
             {
-                MinMhz = Changed(GfxFlags.MinFreq, MinClockSlider, g.MinFreq, g.MinFreqDefault),
-                MaxMhz = Changed(GfxFlags.MaxFreq, MaxClockSlider, g.MaxFreq, g.MaxFreqDefault),
-                VoltageMv = Changed(GfxFlags.Voltage, VoltageSlider, g.Voltage, g.VoltageDefault),
+                MinMhz = Changed(GfxFlags.MinFreq, MinClockSlider, g.MinFreq, g.MinFreqDefault, g.MinFreqValue, _saved?.Tuning.Gfx?.MinMhz),
+                MaxMhz = Changed(GfxFlags.MaxFreq, MaxClockSlider, g.MaxFreq, g.MaxFreqDefault, g.MaxFreqValue, _saved?.Tuning.Gfx?.MaxMhz),
+                VoltageMv = Changed(GfxFlags.Voltage, VoltageSlider, g.Voltage, g.VoltageDefault, g.VoltageValue, _saved?.Tuning.Gfx?.VoltageMv),
             };
             if (gfx.MinMhz is not null || gfx.MaxMhz is not null || gfx.VoltageMv is not null)
                 profile.Tuning.Gfx = gfx;
@@ -430,7 +445,9 @@ public sealed partial class TuningPage : Page
         }
         try
         {
-            ProfileStore.Save(BuildProfile());
+            Profile built = BuildProfile();
+            ProfileStore.Save(built);
+            _saved = built;
             Log.Info($"tuning: applying {File.ReadAllText(ProfileStore.ProfilePath).ReplaceLineEndings(" ")}");
             Gpu.ApplyProfile(ProfileStore.ProfilePath);
             ResetBaseline();

@@ -21,7 +21,7 @@ extern "C" {
 #define RL_API __declspec(dllimport)
 #endif
 
-#define RL_API_VERSION 7
+#define RL_API_VERSION 8
 
 typedef int32_t rl_status;
 
@@ -155,6 +155,10 @@ RL_API rl_status rl_feature_get(int32_t gpu, rl_feature feature, int32_t* suppor
 RL_API rl_status rl_feature_set(int32_t gpu, rl_feature feature, int32_t enabled);
 RL_API rl_status rl_param_get(int32_t gpu, rl_param param, rl_range* range, int32_t* value);
 RL_API rl_status rl_param_set(int32_t gpu, rl_param param, int32_t value);
+
+/* Range the driver reports for a metric (one RL_METRIC_* bit), for
+ * scaling gauges: board power in W, temperatures in C, and so on. */
+RL_API rl_status rl_metric_range(int32_t gpu, uint32_t metric, int32_t* min, int32_t* max);
 
 /* Tuning: presets */
 RL_API rl_status rl_preset_supported(int32_t gpu, rl_preset preset, int32_t* supported);

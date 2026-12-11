@@ -7,7 +7,7 @@ public static class RedlineNative
 {
     private const string Dll = "redline_core.dll";
 
-    public const int ApiVersion = 7;
+    public const int ApiVersion = 8;
 
     public const int RL_OK = 0;
     public const int RL_E_NOT_INITIALIZED = -1;
@@ -144,6 +144,8 @@ public static class RedlineNative
     [DllImport(Dll)] public static extern int rl_feature_set(int gpu, Feature feature, int enabled);
     [DllImport(Dll)] public static extern int rl_param_get(int gpu, Param param, out Range range, out int value);
     [DllImport(Dll)] public static extern int rl_param_set(int gpu, Param param, int value);
+
+    [DllImport(Dll)] public static extern int rl_metric_range(int gpu, MetricFlags metric, out int min, out int max);
 
     [DllImport(Dll)] public static extern int rl_preset_supported(int gpu, Preset preset, out int supported);
     [DllImport(Dll)] public static extern int rl_preset_get(int gpu, out Preset preset);

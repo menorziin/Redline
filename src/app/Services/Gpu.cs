@@ -153,6 +153,12 @@ public static class Gpu
     public static void SetParam(Param param, int value) =>
         Check(() => rl_param_set(Index, param, value), "Changing the setting");
 
+    public static (int Min, int Max)? MetricRange(MetricFlags metric)
+    {
+        lock (Lock)
+            return IsReady && rl_metric_range(Index, metric, out int lo, out int hi) == RL_OK && hi > lo ? (lo, hi) : null;
+    }
+
     public static bool IsPresetSupported(Preset preset)
     {
         lock (Lock)
