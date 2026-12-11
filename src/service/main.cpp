@@ -730,7 +730,24 @@ int runStressTest(int seconds)
     SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
     int code = 0;
     const char* outcome = "error";
-    if (rl_stress_start(0, seconds) != RL_OK) {
+    // Ask first, as the app always did before starting: the driver turned
+    // down a start that came with no support check. It can also answer
+    // "busy" or "not supported" for a moment right after initialization,
+    // so a failed start is tried again for a few seconds.
+    int32_t supported = 0;
+    rl_status st = rl_stress_supported(0, &supported);
+    if (st != RL_OK || !supported) {
+        char buf[96];
+        snprintf(buf, sizeof(buf), "stress test not supported (%s, supported=%d)", rl_status_name(st), supported);
+        rl_log_write(RL_LOG_WARN, buf);
+    }
+    for (int attempt = 0; attempt < 10; ++attempt) {
+        st = rl_stress_start(0, seconds);
+        if (st == RL_OK)
+            break;
+        Sleep(500);
+    }
+    if (st != RL_OK) {
         code = 4;
     } else {
         // The driver needs a little longer than the requested length to wrap
