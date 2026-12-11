@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a release (tag v<version>) from this commit
+        type: boolean
+        default: false
 
 permissions:
   contents: write # publishing the release on tag pushes
@@ -32,6 +37,8 @@ jobs:
             # A release: the tag must match the version in the project.
             $tag = "${{ github.ref_name }}".TrimStart('v')
             if ($tag -ne $base) { Write-Error "Tag v$tag does not match project version $base"; exit 1 }
+            "full=$base" >> $env:GITHUB_OUTPUT
+          } elseif ("${{ inputs.release }}" -eq "true") {
             "full=$base" >> $env:GITHUB_OUTPUT
           } else {
             $short = "${{ github.sha }}".Substring(0, 7)
@@ -90,16 +97,20 @@ jobs:
           name: Redline-${{ steps.version.outputs.full }}-setup
           path: out/Redline-*-setup.exe
 
-      # On a version tag, publish a GitHub release with the installer and the
-      # zip attached as they are (artifacts above always come zipped).
+      # On a version tag, or when run by hand with "release" checked, publish
+      # a GitHub release with the installer and the zip attached as they are
+      # (artifacts above always come zipped). Run by hand, the tag is created
+      # on this commit.
       - name: Release
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $notes = "docs/releases/${{ github.ref_name }}.md"
-          gh release create "${{ github.ref_name }}" `
+          $tag = "v${{ steps.version.outputs.full }}"
+          gh release create $tag `
             "out/Redline-${{ steps.version.outputs.full }}-setup.exe" `
             "out/Redline-${{ steps.version.outputs.full }}-portable.zip" `
-            --title "Redline ${{ steps.version.outputs.full }}" --notes-file $notes
+            --target "${{ github.sha }}" `
+            --title "Redline ${{ steps.version.outputs.full }}" --notes-file "docs/releases/$tag.md"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
