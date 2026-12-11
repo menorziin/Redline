@@ -44,9 +44,9 @@ struct State {
     bool (*enabled)() = nullptr;
     GameNotifyText text{L"AMD FSR 4", L"", L"", L""};
 
-    // Executables already handled this session, so a game is announced
-    // once and not every time you alt-tab back to it.
-    std::set<std::wstring> seen;
+    // Processes already handled, so a game is announced each time it is
+    // launched but not every time you alt-tab back to it.
+    std::set<DWORD> seen;
 
     // What is waiting to be shown, and where.
     DWORD pendingPid = 0;
@@ -214,7 +214,7 @@ void pendingTick()
     GetWindowThreadProcessId(front, &pid);
     if (pid != g.pendingPid || g.pendingPid == 0) {
         // Gone already (a launcher, a splash screen): try again next time.
-        g.seen.erase(g.pendingExe);
+        g.seen.erase(g.pendingPid);
         return;
     }
 
@@ -270,14 +270,16 @@ void CALLBACK onForeground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG idObject, LONG,
     GetWindowThreadProcessId(hwnd, &pid);
     if (pid == 0 || pid == g.pendingPid)
         return;
+    if (g.seen.count(pid))
+        return;
     std::wstring path = processPath(pid);
-    if (skip(path) || g.seen.count(path))
+    if (skip(path))
         return;
     if (g.enabled && !g.enabled())
         return;
     if (g.pendingPid != 0)
-        g.seen.erase(g.pendingExe); // replaced before it was checked
-    g.seen.insert(path);
+        g.seen.erase(g.pendingPid); // replaced before it was checked
+    g.seen.insert(pid);
     g.pendingPid = pid;
     g.pendingExe = std::move(path);
     SetTimer(g.toast, kShowTimer, kShowDelayMs, nullptr);
