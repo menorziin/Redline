@@ -22,11 +22,13 @@ public sealed class AppSettings
     [JsonPropertyName("overlay_position")] public string OverlayPosition { get; set; } = "top_left";
     [JsonPropertyName("overlay_metrics")] public string OverlayMetrics { get; set; } = "fps,gpu_usage,gpu_temp,vram,cpu_usage,ram";
 
-    // Win32 hotkey: MOD_* flags (Alt 1, Ctrl 2, Shift 4, Win 8) and a
-    // virtual-key code. Ctrl+Shift+O by default.
-    public const int DefaultHotkeyMods = 2 | 4;
-    public const int DefaultHotkeyKey = 0x4F;
-    [JsonPropertyName("overlay_hotkey_mods")] public int OverlayHotkeyMods { get; set; } = DefaultHotkeyMods;
+    // Win32 hotkey: always Ctrl+Alt (MOD_CONTROL | MOD_ALT) plus a
+    // virtual-key code the user picks. Ctrl+Alt+F by default ("FPS"): F
+    // types nothing with AltGr on the common layouts, unlike O, which is
+    // "ó" on US-International and Polish.
+    public const int HotkeyMods = 2 | 1;
+    public const int DefaultHotkeyKey = 0x46;
+    [JsonPropertyName("overlay_hotkey_mods")] public int OverlayHotkeyMods { get; set; } = HotkeyMods;
     [JsonPropertyName("overlay_hotkey_key")] public int OverlayHotkeyKey { get; set; } = DefaultHotkeyKey;
 
     private static string FilePath => Path.Combine(ProfileStore.DataDir, "settings.json");

@@ -21,8 +21,9 @@
                     <StackPanel Spacing="4">
                         <TextBlock Text="{l:Str Key=overlay.hotkey}" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <!-- Click, then press the combination; Esc cancels. -->
-                            <Button x:Name="HotkeyButton" MinWidth="200" Click="HotkeyButton_Click"
+                            <!-- Always Ctrl+Alt; the user picks the key: click, then press it. Esc cancels. -->
+                            <TextBlock Text="Ctrl + Alt +" VerticalAlignment="Center" />
+                            <Button x:Name="HotkeyButton" MinWidth="120" Click="HotkeyButton_Click"
                                     KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus" />
                             <Button Content="{l:Str Key=overlay.hotkey.reset}" Click="HotkeyReset_Click" />
                         </StackPanel>

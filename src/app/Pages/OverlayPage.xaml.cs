@@ -1,10 +1,9 @@
-using Microsoft.UI.Input;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.System;
-using Windows.UI.Core;
 using Redline.Localization;
 using Redline.Services;
 
@@ -20,8 +19,6 @@ public sealed partial class OverlayPage : Page
         ["fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan"];
 
     private static readonly string[] Positions = ["top_left", "top_right", "bottom_left", "bottom_right"];
-
-    private const int ModAlt = 1, ModControl = 2, ModShift = 4, ModWin = 8;
 
     private readonly List<(string Name, CheckBox Box)> _checks = [];
     private bool _loading;
@@ -67,29 +64,59 @@ public sealed partial class OverlayPage : Page
     }
 
     // --- Hotkey ---------------------------------------------------------
+    //
+    // Always Ctrl+Alt plus one key the user picks: a letter, a digit or
+    // F1-F12. Ctrl+Alt is also AltGr, which types characters on many
+    // layouts (on ABNT2, Ctrl+Alt+Q is "/"), so a key that types something
+    // with AltGr on the user's keyboard is refused: the hotkey would eat it.
 
-    public static string HotkeyName(int mods, int key)
+    private static string KeyName(int key) => (VirtualKey)key switch
     {
-        var parts = new List<string>();
-        if ((mods & ModControl) != 0) parts.Add("Ctrl");
-        if ((mods & ModAlt) != 0) parts.Add("Alt");
-        if ((mods & ModShift) != 0) parts.Add("Shift");
-        if ((mods & ModWin) != 0) parts.Add("Win");
-        var vk = (VirtualKey)key;
-        parts.Add(vk switch
-        {
-            >= VirtualKey.Number0 and <= VirtualKey.Number9 => ((char)key).ToString(),
-            >= VirtualKey.A and <= VirtualKey.Z => ((char)key).ToString(),
-            >= VirtualKey.NumberPad0 and <= VirtualKey.NumberPad9 => $"Num {key - (int)VirtualKey.NumberPad0}",
-            _ => vk.ToString(),
-        });
-        return string.Join('+', parts);
+        >= VirtualKey.Number0 and <= VirtualKey.Number9 => ((char)key).ToString(),
+        >= VirtualKey.A and <= VirtualKey.Z => ((char)key).ToString(),
+        var vk => vk.ToString(),
+    };
+
+    public static string HotkeyName(int key) => $"Ctrl+Alt+{KeyName(key)}";
+
+    private static bool IsAllowedKey(VirtualKey key) =>
+        key is >= VirtualKey.A and <= VirtualKey.Z
+            or >= VirtualKey.Number0 and <= VirtualKey.Number9
+            or >= VirtualKey.F1 and <= VirtualKey.F12;
+
+    [DllImport("user32.dll")]
+    private static extern nint GetKeyboardLayout(uint thread);
+
+    [DllImport("user32.dll", EntryPoint = "MapVirtualKeyExW")]
+    private static extern uint MapVirtualKeyEx(uint code, uint mapType, nint layout);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int ToUnicodeEx(uint vk, uint scan, byte[] keyState, [Out] char[] buffer, int size,
+        uint flags, nint layout);
+
+    // What Ctrl+Alt+key types on the current keyboard layout, if anything.
+    private static string? AltGrCharacter(int key)
+    {
+        nint layout = GetKeyboardLayout(0);
+        var state = new byte[256];
+        state[0x11] = 0x80; // VK_CONTROL
+        state[0x12] = 0x80; // VK_MENU
+        state[0xA2] = 0x80; // VK_LCONTROL
+        state[0xA5] = 0x80; // VK_RMENU, the AltGr key
+        var buffer = new char[8];
+        uint scan = MapVirtualKeyEx((uint)key, 0, layout); // MAPVK_VK_TO_VSC
+        // Flag 4 (Windows 10 1607+): do not change the keyboard state, so
+        // dead keys are not left pending for the next real keystroke.
+        int n = ToUnicodeEx((uint)key, scan, state, buffer, buffer.Length, 4, layout);
+        if (n == 0)
+            return null;
+        string typed = new string(buffer, 0, Math.Abs(n));
+        return typed.Any(c => !char.IsControl(c)) ? typed : null;
     }
 
     private void UpdateHotkeyButton()
     {
-        var s = AppSettings.Current;
-        HotkeyButton.Content = _capturing ? Loc.Get("overlay.hotkey.press") : HotkeyName(s.OverlayHotkeyMods, s.OverlayHotkeyKey);
+        HotkeyButton.Content = _capturing ? Loc.Get("overlay.hotkey.press") : KeyName(AppSettings.Current.OverlayHotkeyKey);
     }
 
     private void HotkeyButton_Click(object sender, RoutedEventArgs e)
@@ -105,9 +132,6 @@ public sealed partial class OverlayPage : Page
         UpdateHotkeyButton();
     }
 
-    private static bool IsDown(VirtualKey key) =>
-        InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
-
     private void HotkeyButton_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (!_capturing)
@@ -120,36 +144,29 @@ public sealed partial class OverlayPage : Page
             UpdateHotkeyButton();
             return;
         }
-        // Wait for the key that goes with the modifiers.
-        if (key is VirtualKey.Control or VirtualKey.Shift or VirtualKey.Menu or VirtualKey.LeftWindows
-            or VirtualKey.RightWindows or VirtualKey.LeftControl or VirtualKey.RightControl or VirtualKey.LeftShift
-            or VirtualKey.RightShift or VirtualKey.LeftMenu or VirtualKey.RightMenu)
-            return;
-
-        int mods = (IsDown(VirtualKey.Control) ? ModControl : 0)
-            | (IsDown(VirtualKey.Menu) ? ModAlt : 0)
-            | (IsDown(VirtualKey.Shift) ? ModShift : 0)
-            | (IsDown(VirtualKey.LeftWindows) || IsDown(VirtualKey.RightWindows) ? ModWin : 0);
-        bool functionKey = key >= VirtualKey.F1 && key <= VirtualKey.F24;
-        // A plain key would fire while typing in chat or a search box.
-        if (mods == 0 && !functionKey)
+        if (!IsAllowedKey(key))
         {
-            ShowHotkeyMessage(InfoBarSeverity.Warning, Loc.Get("overlay.hotkey.needs_modifier"));
+            ShowHotkeyMessage(InfoBarSeverity.Warning, Loc.Get("overlay.hotkey.invalid_key"));
+            return;
+        }
+        if (AltGrCharacter((int)key) is { } typed)
+        {
+            ShowHotkeyMessage(InfoBarSeverity.Warning, Loc.Format("overlay.hotkey.altgr", KeyName((int)key), typed));
             return;
         }
         _capturing = false;
-        SaveHotkey(mods, (int)key);
+        SaveHotkey((int)key);
     }
 
     private void HotkeyReset_Click(object sender, RoutedEventArgs e)
     {
         _capturing = false;
-        SaveHotkey(AppSettings.DefaultHotkeyMods, AppSettings.DefaultHotkeyKey);
+        SaveHotkey(AppSettings.DefaultHotkeyKey);
     }
 
-    private async void SaveHotkey(int mods, int key)
+    private async void SaveHotkey(int key)
     {
-        AppSettings.Current.OverlayHotkeyMods = mods;
+        AppSettings.Current.OverlayHotkeyMods = AppSettings.HotkeyMods;
         AppSettings.Current.OverlayHotkeyKey = key;
         AppSettings.Save();
         UpdateHotkeyButton();
@@ -158,8 +175,8 @@ public sealed partial class OverlayPage : Page
         // The service checks the settings once a second and reports whether
         // Windows accepted the combination.
         await Task.Delay(2000);
-        if (ReadHotkeyStatus() is { } status && status.Mods == mods && status.Key == key && !status.Ok)
-            ShowHotkeyMessage(InfoBarSeverity.Error, Loc.Format("overlay.hotkey.taken", HotkeyName(mods, key)));
+        if (ReadHotkeyStatus() is { } status && status.Mods == AppSettings.HotkeyMods && status.Key == key && !status.Ok)
+            ShowHotkeyMessage(InfoBarSeverity.Error, Loc.Format("overlay.hotkey.taken", HotkeyName(key)));
     }
 
     private static (int Mods, int Key, bool Ok)? ReadHotkeyStatus()

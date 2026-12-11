@@ -34,9 +34,9 @@ constexpr UINT_PTR kWatchTimer = 1;
 constexpr UINT_PTR kStableTimer = 2;
 constexpr UINT_PTR kSettingsTimer = 3;
 constexpr int kOverlayHotkey = 1;
-// Ctrl+Shift+O by default, as in AMD Software; the user can change it.
-constexpr UINT kDefaultHotkeyMods = MOD_CONTROL | MOD_SHIFT;
-constexpr UINT kDefaultHotkeyKey = 'O';
+// Always Ctrl+Alt plus a key the user picks; Ctrl+Alt+F by default.
+constexpr UINT kHotkeyMods = MOD_CONTROL | MOD_ALT;
+constexpr UINT kDefaultHotkeyKey = 'F';
 constexpr UINT kWatchIntervalMs = 5000;
 // If the system survives this long after applying, the profile is
 // considered stable and the crash guard is cleared.
@@ -241,7 +241,7 @@ fs::file_time_type g_settingsTime{};
 UINT g_hotkeyMods = 0, g_hotkeyKey = 0;
 bool g_hotkeyOk = false;
 
-// "Ctrl+Shift+O", with key names from the keyboard layout.
+// "Ctrl+Alt+F", with key names from the keyboard layout.
 std::wstring hotkeyName(UINT mods, UINT key)
 {
     std::wstring name;
@@ -307,16 +307,14 @@ void loadOverlayConfig(bool force = false)
         config.metrics = redline::overlayParseMetrics(metrics.c_str());
     redline::overlaySetConfig(config);
 
-    // A key alone is only allowed for F1-F24, so typing never triggers it;
-    // anything else falls back to the default.
-    UINT mods = static_cast<UINT>(std::atoi(readSetting(path, "overlay_hotkey_mods", "-1").c_str()));
+    // Always Ctrl+Alt with a letter, a digit or F1-F12; anything else in
+    // the file falls back to the default.
+    const UINT mods = static_cast<UINT>(std::atoi(readSetting(path, "overlay_hotkey_mods", "0").c_str()));
     UINT key = static_cast<UINT>(std::atoi(readSetting(path, "overlay_hotkey_key", "0").c_str()));
-    const bool functionKey = key >= VK_F1 && key <= VK_F24;
-    if (key == 0 || mods > (MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN) || (mods == 0 && !functionKey)) {
-        mods = kDefaultHotkeyMods;
+    const bool allowed = (key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9') || (key >= VK_F1 && key <= VK_F12);
+    if (mods != kHotkeyMods || !allowed)
         key = kDefaultHotkeyKey;
-    }
-    applyHotkey(mods, key);
+    applyHotkey(kHotkeyMods, key);
 }
 
 // Read on every game launch, so turning it off in the app takes effect
