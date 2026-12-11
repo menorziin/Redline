@@ -8,6 +8,8 @@
 #include <filesystem>
 #include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "redline/redline.h"
 
@@ -45,8 +47,11 @@ struct State {
     GameNotifyText text{L"AMD FSR 4", L"", L"", L""};
 
     // Processes already handled, so a game is announced each time it is
-    // launched but not every time you alt-tab back to it.
-    std::set<DWORD> seen;
+    // launched but not every time you alt-tab back to it. Keyed by PID and
+    // start time: Windows reuses PIDs, and a new game must not inherit the
+    // PID of something seen earlier.
+    std::set<std::pair<DWORD, ULONGLONG>> seen;
+    ULONGLONG pendingStart = 0;
 
     // What is waiting to be shown, and where.
     DWORD pendingPid = 0;
@@ -68,10 +73,12 @@ void slog(int32_t level, const char* fmt, const std::wstring& path, int a, int b
     rl_log_write(level, buf);
 }
 
-std::wstring processPath(DWORD pid)
+// Path and start time of a process. Query-limited access is what Task
+// Manager uses; anti-cheat drivers allow it, and it does not touch the
+// game's memory.
+std::wstring processInfo(DWORD pid, ULONGLONG& started)
 {
-    // Query-limited access is what Task Manager uses; anti-cheat drivers
-    // allow it, and it does not touch the game's memory.
+    started = 0;
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (!process)
         return {};
@@ -80,6 +87,9 @@ std::wstring processPath(DWORD pid)
     std::wstring path;
     if (QueryFullProcessImageNameW(process, 0, buf, &size))
         path.assign(buf, size);
+    FILETIME created{}, exited{}, kernel{}, user{};
+    if (GetProcessTimes(process, &created, &exited, &kernel, &user))
+        started = (static_cast<ULONGLONG>(created.dwHighDateTime) << 32) | created.dwLowDateTime;
     CloseHandle(process);
     return path;
 }
@@ -88,6 +98,26 @@ bool hasFile(const fs::path& dir, const wchar_t* name)
 {
     std::error_code ec;
     return fs::is_regular_file(dir / name, ec);
+}
+
+// Folders where games keep the FidelityFX DLLs: next to the executable
+// almost always, sometimes in a folder beside it (bin, plugins) or one
+// level up when the executable sits in its own subfolder. Kept shallow so
+// a check never walks a whole drive.
+std::vector<fs::path> candidateDirs(const fs::path& exeDir)
+{
+    std::vector<fs::path> dirs{exeDir};
+    std::error_code ec;
+    int count = 0;
+    for (fs::directory_iterator it(exeDir, fs::directory_options::skip_permission_denied, ec), end;
+         !ec && it != end && count < 64; it.increment(ec), ++count) {
+        if (it->is_directory(ec))
+            dirs.push_back(it->path());
+    }
+    const fs::path parent = exeDir.parent_path();
+    if (!parent.empty() && parent != exeDir.root_path())
+        dirs.push_back(parent);
+    return dirs;
 }
 
 int scaled(int dips) { return MulDiv(dips, static_cast<int>(g.dpi), 96); }
@@ -214,16 +244,20 @@ void pendingTick()
     GetWindowThreadProcessId(front, &pid);
     if (pid != g.pendingPid || g.pendingPid == 0) {
         // Gone already (a launcher, a splash screen): try again next time.
-        g.seen.erase(g.pendingPid);
+        g.seen.erase({g.pendingPid, g.pendingStart});
         return;
     }
 
-    const fs::path dir = fs::path(g.pendingExe).parent_path();
     // FSR 3.1.0 to 3.1.3 ship one DLL; 3.1.4 and later split the
     // upscaler and frame generation. The driver upgrade is DX12 only.
-    const bool combined = hasFile(dir, L"amd_fidelityfx_dx12.dll");
-    const bool upscaler = combined || hasFile(dir, L"amd_fidelityfx_upscaler_dx12.dll");
-    const bool framegen = combined || hasFile(dir, L"amd_fidelityfx_framegeneration_dx12.dll");
+    bool upscaler = false, framegen = false;
+    for (const fs::path& dir : candidateDirs(fs::path(g.pendingExe).parent_path())) {
+        const bool combined = hasFile(dir, L"amd_fidelityfx_dx12.dll");
+        upscaler = upscaler || combined || hasFile(dir, L"amd_fidelityfx_upscaler_dx12.dll");
+        framegen = framegen || combined || hasFile(dir, L"amd_fidelityfx_framegeneration_dx12.dll");
+        if (upscaler && framegen)
+            break;
+    }
     if (!upscaler)
         return;
 
@@ -270,17 +304,17 @@ void CALLBACK onForeground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG idObject, LONG,
     GetWindowThreadProcessId(hwnd, &pid);
     if (pid == 0 || pid == g.pendingPid)
         return;
-    if (g.seen.count(pid))
-        return;
-    std::wstring path = processPath(pid);
-    if (skip(path))
+    ULONGLONG started = 0;
+    std::wstring path = processInfo(pid, started);
+    if (skip(path) || g.seen.count({pid, started}))
         return;
     if (g.enabled && !g.enabled())
         return;
     if (g.pendingPid != 0)
-        g.seen.erase(g.pendingPid); // replaced before it was checked
-    g.seen.insert(pid);
+        g.seen.erase({g.pendingPid, g.pendingStart}); // replaced before it was checked
+    g.seen.insert({pid, started});
     g.pendingPid = pid;
+    g.pendingStart = started;
     g.pendingExe = std::move(path);
     SetTimer(g.toast, kShowTimer, kShowDelayMs, nullptr);
 }
