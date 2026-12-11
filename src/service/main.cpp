@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <string>
 
+#include "game_notify.h"
 #include "redline/redline.h"
 #include "resource.h"
 
@@ -76,6 +77,10 @@ enum Str {
     S_APPLY_FAILED,
     S_RESET_DONE,
     S_NO_DRIVER,
+    S_FSR_TITLE,
+    S_FSR_UPSCALING,
+    S_FSR_BOTH,
+    S_FSR_OFF,
     S_COUNT,
 };
 
@@ -91,6 +96,10 @@ const wchar_t* const kEnglish[S_COUNT] = {
     L"Could not apply the profile.",
     L"Tuning reset to stock settings.",
     L"Could not talk to the AMD driver. Is the AMD display driver installed?",
+    L"AMD FSR 4",
+    L"Available in this game. Pick FSR 3.1 in the game's graphics options.",
+    L"FSR 4 upscaling and ML frame generation are available in this game. Pick FSR 3.1 in the game's graphics options.",
+    L"This game can use FSR 4. Turn on FSR 4 Upscaling in Redline \u203a Graphics.",
 };
 
 const wchar_t* const kPortuguese[S_COUNT] = {
@@ -105,6 +114,10 @@ const wchar_t* const kPortuguese[S_COUNT] = {
     L"Não foi possível aplicar o perfil.",
     L"Ajustes restaurados para o padrão de fábrica.",
     L"Não foi possível falar com o driver da AMD. O driver de vídeo da AMD está instalado?",
+    L"AMD FSR 4",
+    L"Disponível neste jogo. Escolha o FSR 3.1 nas opções gráficas do jogo.",
+    L"Upscaling FSR 4 e geração de quadros por ML disponíveis neste jogo. Escolha o FSR 3.1 nas opções gráficas do jogo.",
+    L"Este jogo pode usar o FSR 4. Ative o Upscaling FSR 4 em Redline \u203a Gráficos.",
 };
 
 const wchar_t* const* g_strings = kEnglish;
@@ -124,30 +137,53 @@ const wchar_t* tr(Str id)
     return g_strings[id];
 }
 
-void loadLanguage(const fs::path& settingsPath)
+// settings.json is tiny and written by the app; a full JSON parser is not
+// worth linking here. Returns the raw value after "key": (a string without
+// its quotes, or true/false).
+std::string readSetting(const fs::path& settingsPath, const char* key, const std::string& fallback)
 {
-    std::string setting = "system";
+    std::string text;
     if (FILE* f = _wfopen(settingsPath.c_str(), L"rb")) {
-        std::string text;
         char buf[1024];
         size_t n;
         while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
             text.append(buf, n);
         fclose(f);
-        // settings.json is tiny and written by the app; a full JSON parser
-        // is not worth linking here.
-        size_t key = text.find("\"language\"");
-        if (key != std::string::npos) {
-            size_t q1 = text.find('"', text.find(':', key) + 1);
-            size_t q2 = q1 == std::string::npos ? q1 : text.find('"', q1 + 1);
-            if (q2 != std::string::npos)
-                setting = text.substr(q1 + 1, q2 - q1 - 1);
-        }
     }
+    const size_t at = text.find("\"" + std::string(key) + "\"");
+    if (at == std::string::npos)
+        return fallback;
+    size_t start = text.find(':', at);
+    if (start == std::string::npos)
+        return fallback;
+    start = text.find_first_not_of(" \t\r\n", start + 1);
+    if (start == std::string::npos)
+        return fallback;
+    if (text[start] == '"') {
+        const size_t end = text.find('"', start + 1);
+        return end == std::string::npos ? fallback : text.substr(start + 1, end - start - 1);
+    }
+    const size_t end = text.find_first_of(",}\r\n", start);
+    std::string value = text.substr(start, end - start);
+    while (!value.empty() && value.back() == ' ')
+        value.pop_back();
+    return value;
+}
+
+void loadLanguage(const fs::path& settingsPath)
+{
+    const std::string setting = readSetting(settingsPath, "language", "system");
     bool portuguese = setting == "pt-BR";
     if (setting == "system")
         portuguese = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_PORTUGUESE;
     g_strings = portuguese ? kPortuguese : kEnglish;
+}
+
+// Read on every game launch, so turning it off in the app takes effect
+// without restarting the service.
+bool gameNotificationsEnabled()
+{
+    return readSetting(g_app.dataDir / L"settings.json", "game_notifications", "true") != "false";
 }
 
 fs::path exeDir()
@@ -452,6 +488,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
     } else {
         startupApply();
         SetTimer(g_app.hwnd, kWatchTimer, kWatchIntervalMs, nullptr);
+        redline::gameNotifySetText({tr(S_FSR_TITLE), tr(S_FSR_UPSCALING), tr(S_FSR_BOTH), tr(S_FSR_OFF)});
+        redline::gameNotifyStart(instance, gameNotificationsEnabled);
     }
 
     MSG msg;
@@ -460,6 +498,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
         DispatchMessageW(&msg);
     }
 
+    redline::gameNotifyStop();
     slog(RL_LOG_INFO, "service exiting");
     if (g_app.coreReady)
         rl_shutdown();

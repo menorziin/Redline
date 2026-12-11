@@ -36,6 +36,10 @@
                     <TextBlock Text="{l:Str Key=settings.service}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                     <TextBlock Text="{l:Str Key=settings.service.desc}" Style="{StaticResource SecondaryBodyStyle}" />
                     <ToggleSwitch x:Name="AutostartSwitch" Header="{l:Str Key=settings.autostart}" Toggled="AutostartSwitch_Toggled" />
+                    <StackPanel Spacing="2">
+                        <ToggleSwitch x:Name="GameNoticeSwitch" Header="{l:Str Key=settings.game_notice}" Toggled="GameNoticeSwitch_Toggled" />
+                        <TextBlock Text="{l:Str Key=settings.game_notice.desc}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <TextBlock x:Name="ServiceStatus" VerticalAlignment="Center" />
                         <Button x:Name="StartServiceButton" Content="{l:Str Key=settings.service.start}" Click="StartService_Click" />

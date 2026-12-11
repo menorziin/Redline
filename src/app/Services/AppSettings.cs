@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Redline.Services;
 
 // App preferences (settings.json next to profile.json). Read once at
-// startup; the service reads the language from here too.
+// startup; the service reads the language and game notices from here too.
 public sealed class AppSettings
 {
     // "system", "light" or "dark".
@@ -12,6 +12,9 @@ public sealed class AppSettings
 
     // "system" or a language tag from Loc.Languages.
     [JsonPropertyName("language")] public string Language { get; set; } = "system";
+
+    // Read by the service: show the FSR 4 notice when a game starts.
+    [JsonPropertyName("game_notifications")] public bool GameNotifications { get; set; } = true;
 
     private static string FilePath => Path.Combine(ProfileStore.DataDir, "settings.json");
 

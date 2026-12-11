@@ -34,6 +34,7 @@ public sealed partial class SettingsPage : Page
         RestartBar.IsOpen = false;
 
         AutostartSwitch.IsOn = Autostart.IsEnabled;
+        GameNoticeSwitch.IsOn = AppSettings.Current.GameNotifications;
         _loading = false;
         UpdateServiceStatus();
 
@@ -81,6 +82,15 @@ public sealed partial class SettingsPage : Page
     {
         if (!_loading)
             Autostart.Set(AutostartSwitch.IsOn);
+    }
+
+    // The service rereads this setting whenever a game starts.
+    private void GameNoticeSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+            return;
+        AppSettings.Current.GameNotifications = GameNoticeSwitch.IsOn;
+        AppSettings.Save();
     }
 
     private async void StartService_Click(object sender, RoutedEventArgs e)

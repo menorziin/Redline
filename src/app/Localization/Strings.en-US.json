@@ -136,6 +136,8 @@
   "settings.copy_report": "Copy capability report",
   "settings.diagnostics": "Diagnostics",
   "settings.diagnostics.desc": "A report of which driver features are available on this machine, and the logs of the app and the service. Attach them when reporting a problem.",
+  "settings.game_notice": "Notify when a game supports FSR 4",
+  "settings.game_notice.desc": "When a game with FSR 3.1 starts, shows a notice in the corner of the screen, like AMD Software does. Not shown over exclusive fullscreen.",
   "settings.language": "Language",
   "settings.language.restart": "Restart Redline to change the language.",
   "settings.language.restart_now": "Restart now",

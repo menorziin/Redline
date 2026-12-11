@@ -130,7 +130,7 @@ Rules for the app:
 | GPU/driver info, VBIOS, PCIe link | ADLX `IADLXGPU(1–3)` | P0 | Already in `redline-probe` |
 | Driver update check | Redline: compare installed version with AMD's release list | P1 | Offer a "Driver Only" install hint; optional block of Windows Update driver replacement |
 | Hotkeys | Redline | P1 | Toggle profiles, overlay, FSR |
-| Notifications ("FSR 4 active · ML FG 2x") | Redline: module inspection of the game process + Windows toast | P1 | Replaces the Adrenalin in-game popup, which is drawn by the AMD Software overlay, not by the driver |
+| Notifications ("FSR 4 available") | Redline service: foreground-window hook, FidelityFX DLLs next to the game's exe, topmost click-through window | Done | Replaces the Adrenalin in-game popup, which is drawn by the AMD Software overlay, not by the driver. Nothing is injected and the game's memory is never opened, so anti-cheat has nothing to object to. Says "available", not "active": confirming the upgrade would mean reading the game's module list. Not shown over exclusive fullscreen |
 | Import/export of all settings | Redline (JSON) | P1 | |
 | Multi-Plane Overlay toggle | Registry | P2 | Common fix for flicker/stutter |
 | AMD Chat, AI Bundle, Link | — | Out | Not GPU control |
