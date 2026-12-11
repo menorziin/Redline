@@ -18,6 +18,17 @@
                     <ToggleSwitch x:Name="EnabledSwitch" Header="{l:Str Key=overlay.enabled}" Toggled="EnabledSwitch_Toggled" />
                     <ComboBox x:Name="PositionBox" Header="{l:Str Key=overlay.position}" MinWidth="240"
                               SelectionChanged="PositionBox_SelectionChanged" />
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{l:Str Key=overlay.hotkey}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <!-- Click, then press the combination; Esc cancels. -->
+                            <Button x:Name="HotkeyButton" MinWidth="200" Click="HotkeyButton_Click"
+                                    KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus" />
+                            <Button Content="{l:Str Key=overlay.hotkey.reset}" Click="HotkeyReset_Click" />
+                        </StackPanel>
+                        <TextBlock Text="{l:Str Key=overlay.hotkey.desc}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
+                        <InfoBar x:Name="HotkeyBar" IsClosable="True" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
