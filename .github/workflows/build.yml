@@ -3,8 +3,12 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write # publishing the release on tag pushes
 
 jobs:
   windows:
@@ -24,8 +28,15 @@ jobs:
         run: |
           [xml]$proj = Get-Content src/app/Redline.App.csproj
           $base = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          $short = "${{ github.sha }}".Substring(0, 7)
-          "full=$base-$short" >> $env:GITHUB_OUTPUT
+          if ("${{ github.ref_type }}" -eq "tag") {
+            # A release: the tag must match the version in the project.
+            $tag = "${{ github.ref_name }}".TrimStart('v')
+            if ($tag -ne $base) { Write-Error "Tag v$tag does not match project version $base"; exit 1 }
+            "full=$base" >> $env:GITHUB_OUTPUT
+          } else {
+            $short = "${{ github.sha }}".Substring(0, 7)
+            "full=$base-$short" >> $env:GITHUB_OUTPUT
+          }
 
       - name: Configure native
         run: cmake -S . -B build -A x64
@@ -78,3 +89,17 @@ jobs:
         with:
           name: Redline-${{ steps.version.outputs.full }}-setup
           path: out/Redline-*-setup.exe
+
+      # On a version tag, publish a GitHub release with the installer and the
+      # zip attached as they are (artifacts above always come zipped).
+      - name: Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "docs/releases/${{ github.ref_name }}.md"
+          gh release create "${{ github.ref_name }}" `
+            "out/Redline-${{ steps.version.outputs.full }}-setup.exe" `
+            "out/Redline-${{ steps.version.outputs.full }}-portable.zip" `
+            --title "Redline ${{ steps.version.outputs.full }}" --notes-file $notes

@@ -26,7 +26,8 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 - [x] English and Brazilian Portuguese, light and dark theme
 - [ ] FSR: scan installed games and update FSR DLLs (with backup)
 - [ ] Per-game profiles
-- [ ] Overlay
+- [x] FSR 4 notice when a game that supports it starts
+- [ ] In-game metrics overlay
 
 ## Components
 
@@ -39,10 +40,16 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 
 ## Download
 
-Each run of the **Build** workflow (Actions tab) publishes two artifacts:
+Get the latest version from [Releases](https://github.com/menorziin/Redline/releases):
 
-- `Redline-<version>-setup`: installer (per-user by default, can install for all users)
-- `Redline-<version>-portable`: zip, run `Redline.exe` from any folder
+- `Redline-<version>-setup.exe`: installer (per-user by default, can install for all users)
+- `Redline-<version>-portable.zip`: extract anywhere and run `Redline.exe`
+
+Development builds of every commit are on the **Build** workflow (Actions tab).
+
+Redline is not code-signed yet, so Windows SmartScreen may say *"Windows protected your PC"* the first time. Click **More info → Run anyway**. *O Redline ainda não é assinado: se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**.*
+
+You need the AMD display driver installed; AMD Software: Adrenalin Edition is not needed. Windows 10 or 11, 64-bit.
 
 ## Probe
 
