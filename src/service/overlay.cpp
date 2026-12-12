@@ -378,15 +378,19 @@ void paint(HWND hwnd)
     HBRUSH bg = CreateSolidBrush(kBackground);
     FillRect(dc, &client, bg);
     DeleteObject(bg);
-    RECT bar{0, 0, client.right, scaled(kAccentHeight)};
-    HBRUSH accent = CreateSolidBrush(kAccent);
-    FillRect(dc, &bar, accent);
-    DeleteObject(accent);
+    // The red line tops the vertical box only; the single line is plain,
+    // like other game overlays.
+    if (!g.config.horizontal) {
+        RECT bar{0, 0, client.right, scaled(kAccentHeight)};
+        HBRUSH accent = CreateSolidBrush(kAccent);
+        FillRect(dc, &bar, accent);
+        DeleteObject(accent);
+    }
 
     HFONT labelFont = makeFont(FW_NORMAL);
     HFONT valueFont = makeFont(FW_SEMIBOLD);
     SetBkMode(dc, TRANSPARENT);
-    int y = scaled(kAccentHeight + kPadY);
+    int y = scaled((g.config.horizontal ? 0 : kAccentHeight) + kPadY);
     if (g.config.horizontal) {
         // Group name in its color, then the values, group after group,
         // each in its own slot.
@@ -457,7 +461,7 @@ void place()
         width = scaled(2 * kPadX) + scaled(kItemGap) * static_cast<int>(groups > 0 ? groups - 1 : 0);
         for (int w : g.itemWidths)
             width += w;
-        height = scaled(kAccentHeight + 2 * kPadY + kRowHeight);
+        height = scaled(2 * kPadY + kRowHeight);
     }
     const RECT& area = mi.rcMonitor; // games cover the taskbar
     const OverlayCorner corner = g.config.corner;
