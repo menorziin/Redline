@@ -346,10 +346,13 @@ std::vector<Item> items()
         case OVERLAY_RAM:
             group(L"RAM", kRamColor).parts.push_back({nullptr, row.value});
             break;
-        default:
-            // Two temperatures side by side need telling apart.
-            group(L"GPU", kGpuColor).parts.push_back({row.metric == OVERLAY_GPU_HOTSPOT ? row.label : nullptr, row.value});
+        default: {
+            // Values that need their name: two temperatures side by side, and
+            // the memory, which right after a temperature reads as part of it.
+            const bool named = row.metric == OVERLAY_GPU_HOTSPOT || row.metric == OVERLAY_VRAM;
+            group(L"GPU", kGpuColor).parts.push_back({named ? row.label : nullptr, row.value});
             break;
+        }
         }
     }
     return out;
