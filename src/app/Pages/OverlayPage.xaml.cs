@@ -16,7 +16,8 @@ public sealed partial class OverlayPage : Page
 {
     // Same names and order as the service (overlay.cpp).
     private static readonly string[] Metrics =
-        ["fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan"];
+        ["fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan",
+         "frametime"];
 
     private static readonly string[] Positions = ["top_left", "top_center", "top_right", "bottom_left", "bottom_right"];
 
@@ -74,7 +75,53 @@ public sealed partial class OverlayPage : Page
         _capturing = false;
         UpdateHotkeyButton();
         HotkeyBar.IsOpen = false;
+        UpdateFrametime();
         _loading = false;
+    }
+
+    // --- Frame time helper ----------------------------------------------
+
+    private void UpdateFrametime()
+    {
+        bool enabled = AppSettings.Current.FrametimeEnabled;
+        bool running = FrametimeHelper.IsRunning();
+        FrametimeButton.Content = Loc.Get(enabled ? "overlay.frametime.disable" : "overlay.frametime.enable");
+        FrametimeStatus.Text = Loc.Get(running ? "overlay.frametime.on"
+            : enabled ? "overlay.frametime.stopped"
+            : "overlay.frametime.off");
+    }
+
+    private async void FrametimeButton_Click(object sender, RoutedEventArgs e)
+    {
+        FrametimeButton.IsEnabled = false;
+        try
+        {
+            if (AppSettings.Current.FrametimeEnabled)
+            {
+                if (await FrametimeHelper.DisableAsync())
+                {
+                    AppSettings.Current.FrametimeEnabled = false;
+                    AppSettings.Save();
+                }
+            }
+            else if (await FrametimeHelper.EnableAsync())
+            {
+                AppSettings.Current.FrametimeEnabled = true;
+                AppSettings.Save();
+                // The helper takes a moment to start its trace.
+                await Task.Delay(1500);
+            }
+            else
+            {
+                FrametimeStatus.Text = Loc.Get("overlay.frametime.failed");
+                return;
+            }
+            UpdateFrametime();
+        }
+        finally
+        {
+            FrametimeButton.IsEnabled = true;
+        }
     }
 
     // --- Hotkey ---------------------------------------------------------

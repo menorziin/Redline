@@ -69,8 +69,16 @@ Filename: "{app}\Redline.exe"; Description: "{cm:LaunchProgram,Redline}"; Flags:
 ; runasoriginaluser: not elevated, even when updating an install for all users.
 Filename: "{app}\redline-service.exe"; Parameters: "--startup"; Flags: nowait runasoriginaluser; Tasks: autostart; Check: IsUpdate
 Filename: "{app}\Redline.exe"; Flags: nowait runasoriginaluser; Check: IsUpdate
+; The frame time helper, if the user turned it on in the app (a scheduled
+; task that runs elevated): stopped before the files were replaced, so
+; start it again. Without the task this fails quietly.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Run /TN ""Redline Frametime"""; Flags: runhidden nowait runasoriginaluser
 
 [UninstallRun]
+Filename: "{app}\redline-service.exe"; Parameters: "--stop-monitor"; Flags: runhidden waituntilterminated; RunOnceId: "StopMonitor"
+; Needs administrator rights; on a per-user uninstall it may stay behind,
+; pointing at a program that is gone, which does nothing.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /F /TN ""Redline Frametime"""; Flags: runhidden; RunOnceId: "DeleteMonitorTask"
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM redline-service.exe /F"; Flags: runhidden; RunOnceId: "StopService"
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM Redline.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
 
@@ -87,6 +95,11 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
 begin
+  // The frame time helper runs elevated, beyond taskkill's reach here: ask
+  // it to stop.
+  if FileExists(ExpandConstant('{app}\redline-service.exe')) then
+    Exec(ExpandConstant('{app}\redline-service.exe'), '--stop-monitor', '', SW_HIDE,
+         ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM redline-service.exe /F', '', SW_HIDE,
        ewWaitUntilTerminated, ResultCode);
   // The updater quits the app itself; this covers it still closing.

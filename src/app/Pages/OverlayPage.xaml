@@ -55,6 +55,18 @@
                         </Grid>
                     </StackPanel>
                 </Border>
+
+                <!-- Frame time: needs the helper, which runs as administrator -->
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{l:Str Key=overlay.frametime}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{l:Str Key=overlay.frametime.desc}" Style="{StaticResource SecondaryBodyStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Button x:Name="FrametimeButton" Click="FrametimeButton_Click" />
+                            <TextBlock x:Name="FrametimeStatus" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </c:ContentColumn>
     </ScrollViewer>

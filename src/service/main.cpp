@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <string>
 
+#include "frametime.h"
 #include "game_notify.h"
 #include "hotkey.h"
 #include "overlay.h"
@@ -113,6 +114,7 @@ enum Str {
     S_OV_CPU_USAGE,
     S_OV_RAM,
     S_OV_FAN,
+    S_OV_FRAMETIME,
     S_COUNT,
 };
 
@@ -145,6 +147,7 @@ const wchar_t* const kEnglish[S_COUNT] = {
     L"CPU",
     L"RAM",
     L"Fan",
+    L"Frame time",
 };
 
 const wchar_t* const kPortuguese[S_COUNT] = {
@@ -176,6 +179,7 @@ const wchar_t* const kPortuguese[S_COUNT] = {
     L"CPU",
     L"RAM",
     L"Ventoinha",
+    L"Frametime",
 };
 
 const wchar_t* const* g_strings = kEnglish;
@@ -778,6 +782,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
     // tray service, not instead of it.
     if (const wchar_t* arg = wcsstr(cmdLine, L"--stress "))
         return runStressTest(_wtoi(arg + 9));
+    // --monitor: the frame time helper, started elevated at logon by the
+    // scheduled task the app creates (frametime.h). --stop-monitor asks it
+    // to stop, for the installer.
+    if (wcsstr(cmdLine, L"--stop-monitor")) {
+        redline::frametimeStopMonitor();
+        return 0;
+    }
+    if (wcsstr(cmdLine, L"--monitor"))
+        return redline::runFrametimeMonitor(appDataDir() / L"logs" / L"service.log");
 
     HANDLE mutex = CreateMutexW(nullptr, TRUE, kMutexName);
     if (GetLastError() == ERROR_ALREADY_EXISTS) {

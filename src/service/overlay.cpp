@@ -1,10 +1,12 @@
 #include "overlay.h"
 
+#include "frametime.h"
 #include "game_notify.h"
 
 #include <shellscalingapi.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -21,6 +23,10 @@ namespace {
 
 constexpr wchar_t kClass[] = L"RedlineOverlay";
 constexpr UINT_PTR kTickTimer = 1;
+// The frame time graph moves faster than the once-a-second numbers.
+constexpr UINT_PTR kGraphTimer = 2;
+constexpr UINT kGraphMs = 100;
+constexpr size_t kGraphSamples = 240;
 constexpr UINT kTickMs = 1000;
 
 // Programs that go fullscreen without being games: browsers and video
@@ -36,6 +42,7 @@ constexpr COLORREF kBackground = RGB(0x14, 0x14, 0x14);
 constexpr COLORREF kAccent = RGB(0xE5, 0x34, 0x2B);
 constexpr COLORREF kLabelColor = RGB(0xA8, 0xA8, 0xA8);
 constexpr COLORREF kValueColor = RGB(0xFF, 0xFF, 0xFF);
+constexpr COLORREF kGraphBackground = RGB(0x24, 0x24, 0x24);
 constexpr BYTE kAlpha = 215;
 
 // Sizes in DIPs, scaled to the monitor.
@@ -51,6 +58,9 @@ constexpr int kFontSize = 13;
 constexpr int kLabelGap = 5;
 constexpr int kItemGap = 14;
 constexpr int kValueGap = 7;
+// Frame time graph: its height in the list, its width in the line.
+constexpr int kGraphHeight = 30;
+constexpr int kGraphWidth = 72;
 
 // Horizontal layout: metrics grouped by what they measure, each group
 // with a colored name, the way game overlays usually do it.
@@ -61,6 +71,7 @@ constexpr COLORREF kRamColor = RGB(0xE8, 0x80, 0xD0);
 
 constexpr const char* kMetricNames[kOverlayMetricCount] = {
     "fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan",
+    "frametime",
 };
 
 struct Row {
@@ -76,6 +87,7 @@ struct Item {
     struct Part {
         const wchar_t* label; // only where the value alone is ambiguous
         std::wstring value;
+        bool graph = false;   // the frame time graph instead of text
     };
     std::vector<Part> parts;
 };
@@ -89,6 +101,7 @@ struct State {
     RECT placed{};                      // where the box was last put
     UINT dpi = 96;
     std::vector<Row> rows;
+    std::vector<float> graph; // latest frame times for the graph, in ms
     // Horizontal layout: the widest each metric has been, so the box only
     // grows and doesn't change size every second as the numbers change.
     // Measured again when the metrics or the DPI change.
@@ -249,9 +262,24 @@ void sample()
         g.rows.push_back({metric, g.text.labels[index], std::move(value)});
     };
 
+    // Frame by frame, from the helper, when it runs (frametime.h).
+    FrameStats frames;
+    const bool haveFrames = (want & (OVERLAY_FPS | OVERLAY_FRAMETIME)) && frameStatsRead(kGraphSamples, frames);
     if (want & OVERLAY_FPS) {
+        // The driver's count first; the helper's where the driver has none.
         int32_t fps = 0;
-        add(OVERLAY_FPS, rl_fps_get(&fps) == RL_OK ? std::to_wstring(fps) : dash);
+        if (rl_fps_get(&fps) == RL_OK)
+            add(OVERLAY_FPS, std::to_wstring(fps));
+        else if (haveFrames && frames.averageMs > 0)
+            add(OVERLAY_FPS, std::to_wstring(std::lround(1000.0 / frames.averageMs)));
+        else
+            add(OVERLAY_FPS, dash);
+    }
+    if (want & OVERLAY_FRAMETIME) {
+        add(OVERLAY_FRAMETIME, haveFrames ? number(frames.averageMs, 1) + L" ms \u00B7 1% " +
+                                                std::to_wstring(std::lround(frames.low1Fps))
+                                          : dash);
+        g.graph = haveFrames ? std::move(frames.recent) : std::vector<float>{};
     }
     if (want & OVERLAY_GPU_USAGE)
         add(OVERLAY_GPU_USAGE, has(RL_METRIC_USAGE) ? number(m.usage_pct, 0) + L"%" : dash);
@@ -306,6 +334,12 @@ std::vector<Item> items()
         case OVERLAY_FPS:
             group(L"FPS", kFpsColor).parts.push_back({nullptr, row.value});
             break;
+        case OVERLAY_FRAMETIME: {
+            Item& fps = group(L"FPS", kFpsColor);
+            fps.parts.push_back({nullptr, L"", true});
+            fps.parts.push_back({nullptr, row.value});
+            break;
+        }
         case OVERLAY_CPU_USAGE:
             group(L"CPU", kCpuColor).parts.push_back({nullptr, row.value});
             break;
@@ -335,6 +369,10 @@ int itemWidth(HDC dc, HFONT labelFont, HFONT valueFont, const Item& item)
     int width = textWidth(dc, valueFont, item.name, static_cast<int>(wcslen(item.name)));
     for (const Item::Part& part : item.parts) {
         width += scaled(part.label ? kValueGap : kLabelGap);
+        if (part.graph) {
+            width += scaled(kGraphWidth);
+            continue;
+        }
         if (part.label)
             width += textWidth(dc, labelFont, part.label, static_cast<int>(wcslen(part.label))) + scaled(kLabelGap);
         width += textWidth(dc, valueFont, part.value.c_str(), static_cast<int>(part.value.size()));
@@ -360,6 +398,39 @@ void measureItems()
     DeleteObject(labelFont);
     DeleteObject(valueFont);
     ReleaseDC(nullptr, dc);
+}
+
+// The latest frame times as a line, newest at the right, scaled so the
+// tallest spike fits; a smooth game draws a flat line, a stutter a spike.
+void drawGraph(HDC dc, RECT r)
+{
+    HBRUSH back = CreateSolidBrush(kGraphBackground);
+    FillRect(dc, &r, back);
+    DeleteObject(back);
+    const size_t n = g.graph.size();
+    const int w = r.right - r.left, h = r.bottom - r.top;
+    if (n < 2 || w < 2 || h < 2)
+        return;
+    // A steady game sits in the middle (twice the average frame time on
+    // top), so spikes have room to stand out; a bigger spike raises it.
+    float sum = 0, tallest = 0;
+    for (float v : g.graph) {
+        sum += v;
+        tallest = std::max(tallest, v);
+    }
+    const float top = std::max({1000.0f / 60.0f, 2.0f * sum / static_cast<float>(n), tallest * 1.1f});
+    std::vector<POINT> points(n);
+    const size_t offset = kGraphSamples > n ? kGraphSamples - n : 0;
+    for (size_t i = 0; i < n; ++i) {
+        const double x = static_cast<double>(offset + i) * (w - 1) / static_cast<double>(kGraphSamples - 1);
+        const double y = static_cast<double>(g.graph[i]) / top * (h - 1);
+        points[i] = {r.left + static_cast<LONG>(x), r.bottom - 1 - static_cast<LONG>(y)};
+    }
+    HPEN pen = CreatePen(PS_SOLID, std::max(1, scaled(1)), kFpsColor);
+    HGDIOBJ old = SelectObject(dc, pen);
+    Polyline(dc, points.data(), static_cast<int>(n));
+    SelectObject(dc, old);
+    DeleteObject(pen);
 }
 
 void paint(HWND hwnd)
@@ -410,6 +481,11 @@ void paint(HWND hwnd)
             draw(item.name, static_cast<int>(wcslen(item.name)), valueFont, item.color);
             for (const Item::Part& part : item.parts) {
                 x += scaled(part.label ? kValueGap : kLabelGap);
+                if (part.graph) {
+                    drawGraph(dc, RECT{x, top + scaled(3), x + scaled(kGraphWidth), bottom - scaled(3)});
+                    x += scaled(kGraphWidth);
+                    continue;
+                }
                 if (part.label) {
                     draw(part.label, static_cast<int>(wcslen(part.label)), labelFont, kLabelColor);
                     x += scaled(kLabelGap);
@@ -430,6 +506,11 @@ void paint(HWND hwnd)
         SetTextColor(dc, kValueColor);
         DrawTextW(dc, row.value.c_str(), -1, &r, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         y += scaled(kRowHeight);
+        // The frame time graph gets its own strip under its numbers.
+        if (row.metric == OVERLAY_FRAMETIME) {
+            drawGraph(dc, RECT{scaled(kPadX), y, client.right - scaled(kPadX), y + scaled(kGraphHeight) - scaled(4)});
+            y += scaled(kGraphHeight);
+        }
     }
 
     BitBlt(target, 0, 0, client.right, client.bottom, dc, 0, 0, SRCCOPY);
@@ -455,6 +536,8 @@ void place()
 
     int width = scaled(kWidth);
     int height = scaled(kAccentHeight + 2 * kPadY) + scaled(kRowHeight) * static_cast<int>(g.rows.size());
+    if (std::any_of(g.rows.begin(), g.rows.end(), [](const Row& r) { return r.metric == OVERLAY_FRAMETIME; }))
+        height += scaled(kGraphHeight);
     if (g.config.horizontal) {
         measureItems();
         const size_t groups = g.itemWidths.size();
@@ -498,6 +581,7 @@ void refresh()
         return;
     if (!visible()) {
         ShowWindow(g.hwnd, SW_HIDE);
+        KillTimer(g.hwnd, kGraphTimer);
         if (watching())
             SetTimer(g.hwnd, kTickTimer, kTickMs, nullptr);
         else
@@ -518,6 +602,19 @@ void refresh()
     place();
     InvalidateRect(g.hwnd, nullptr, FALSE);
     SetTimer(g.hwnd, kTickTimer, kTickMs, nullptr);
+    if (g.config.metrics & OVERLAY_FRAMETIME)
+        SetTimer(g.hwnd, kGraphTimer, kGraphMs, nullptr);
+    else
+        KillTimer(g.hwnd, kGraphTimer);
+}
+
+// Between the once-a-second updates, only the graph moves: read the frame
+// times again and redraw, without touching the window's place or size.
+void refreshGraph()
+{
+    FrameStats frames;
+    g.graph = frameStatsRead(kGraphSamples, frames) ? std::move(frames.recent) : std::vector<float>{};
+    InvalidateRect(g.hwnd, nullptr, FALSE);
 }
 
 LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -531,6 +628,8 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_TIMER:
         if (wp == kTickTimer)
             refresh();
+        else if (wp == kGraphTimer)
+            refreshGraph();
         return 0;
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;

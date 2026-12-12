@@ -15,6 +15,8 @@ public sealed class AppSettings
 
     // Read by the service: show the FSR 4 notice when a game starts.
     [JsonPropertyName("game_notifications")] public bool GameNotifications { get; set; } = true;
+    // The user turned on the frame time helper (FrametimeHelper).
+    [JsonPropertyName("frametime_enabled")] public bool FrametimeEnabled { get; set; }
 
     // Read by the service, which draws the overlay. Metrics are names joined
     // by commas, in the service's terms (overlay.cpp).

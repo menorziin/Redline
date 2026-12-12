@@ -27,7 +27,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 - [x] English and Brazilian Portuguese, light and dark theme
 - [ ] FSR: scan installed games and update FSR DLLs (with backup)
 - [ ] Per-game profiles
-- [ ] Real frametime and 1% lows in the overlay
+- [ ] Real frametime and 1% lows in the overlay (in progress: DirectX games)
 - [ ] CPU temperature through the PawnIO driver (optional)
 - [ ] In-game panel with quick settings
 - [x] FSR 4 notice when a game that supports it starts

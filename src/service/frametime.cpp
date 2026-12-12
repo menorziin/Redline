@@ -1,0 +1,332 @@
+#include "frametime.h"
+
+#include <evntcons.h>
+#include <evntrace.h>
+#include <sddl.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <thread>
+
+#include "redline/redline.h"
+
+// Windows 8 and later; the SDK only declares it when building for them.
+#ifndef EVENT_TRACE_USE_MS_FLUSH_TIMER
+#define EVENT_TRACE_USE_MS_FLUSH_TIMER 0x00000010
+#endif
+
+namespace fs = std::filesystem;
+
+namespace redline {
+namespace {
+
+// Shared between the helper (writer) and the tray service (reader). Both
+// run in the user's session, so the Local namespace is enough.
+constexpr wchar_t kMapName[] = L"Local\\RedlineFrametime";
+constexpr wchar_t kStopName[] = L"Local\\RedlineFrametimeStop";
+constexpr wchar_t kMutexName[] = L"Local\\RedlineFrametimeMonitor";
+constexpr wchar_t kSessionName[] = L"Redline Frametime";
+
+constexpr uint32_t kMagic = 0x54464C52; // "RLFT"
+constexpr uint32_t kVersion = 1;
+constexpr uint32_t kRing = 1024;
+
+struct Shared {
+    uint32_t magic;
+    uint32_t version;
+    volatile ULONGLONG heartbeat; // GetTickCount64 of the helper, every 250 ms
+    volatile ULONGLONG lastFrame; // GetTickCount64 at the latest frame
+    volatile LONG pid;            // process the frames belong to
+    volatile LONG count;          // frames written since pid was set
+    float ms[kRing];              // ring of frame times, at count % kRing
+};
+
+// The event providers and the "a frame is being presented" events, as
+// PresentMon (MIT, GameTechDev/PresentMon) lists them.
+constexpr GUID kDxgi = {0xCA11C036, 0x0102, 0x4A2D, {0xA6, 0xAD, 0xF0, 0x3C, 0xFE, 0xD5, 0xD3, 0xC9}};
+constexpr GUID kD3D9 = {0x783ACA0A, 0x790E, 0x4D7F, {0x84, 0x51, 0xAA, 0x85, 0x05, 0x11, 0xC6, 0xB9}};
+constexpr USHORT kDxgiPresentStart = 0x2A;
+constexpr USHORT kD3D9PresentStart = 0x01;
+constexpr ULONGLONG kPresentKeywords = 0x8000000000000002ull; // analytic channel + "events"
+
+// --- Helper -------------------------------------------------------------
+
+Shared* g_shared = nullptr;
+std::atomic<DWORD> g_target{0}; // the process in front
+double g_qpcPerMs = 0;
+DWORD g_lastPid = 0;
+LONGLONG g_lastStamp = 0;
+
+void mlog(int32_t level, const char* fmt, unsigned long a = 0)
+{
+    char buf[256];
+    snprintf(buf, sizeof(buf), fmt, a);
+    rl_log_write(level, buf);
+}
+
+// Called on the trace thread for every event the session lets through.
+void WINAPI onEvent(PEVENT_RECORD record)
+{
+    const EVENT_HEADER& h = record->EventHeader;
+    const USHORT id = h.EventDescriptor.Id;
+    const bool present = (IsEqualGUID(h.ProviderId, kDxgi) && id == kDxgiPresentStart) ||
+                         (IsEqualGUID(h.ProviderId, kD3D9) && id == kD3D9PresentStart);
+    const DWORD target = g_target.load(std::memory_order_relaxed);
+    if (!present || target == 0 || h.ProcessId != target)
+        return;
+    const LONGLONG stamp = h.TimeStamp.QuadPart; // QPC ticks (ClientContext 1)
+    if (g_lastPid != target) {
+        // A new game in front: start its frames over.
+        g_lastPid = target;
+        g_lastStamp = stamp;
+        g_shared->count = 0;
+        g_shared->pid = static_cast<LONG>(target);
+        return;
+    }
+    const double ms = (stamp - g_lastStamp) / g_qpcPerMs;
+    g_lastStamp = stamp;
+    if (ms <= 0 || ms > 1000) // paused, loading or alt-tabbed: not a frame time
+        return;
+    const LONG n = g_shared->count;
+    g_shared->ms[static_cast<uint32_t>(n) % kRing] = static_cast<float>(ms);
+    MemoryBarrier(); // the value before the count that publishes it
+    g_shared->count = n + 1;
+    g_shared->lastFrame = GetTickCount64();
+}
+
+// The session's properties block, with room for its name after it.
+struct Properties {
+    EVENT_TRACE_PROPERTIES props;
+    wchar_t name[64];
+};
+
+Properties makeProperties()
+{
+    Properties p{};
+    p.props.Wnode.BufferSize = sizeof(Properties);
+    p.props.Wnode.Flags = WNODE_FLAG_TRACED_GUID;
+    p.props.Wnode.ClientContext = 1; // timestamps in QPC ticks
+    p.props.LoggerNameOffset = offsetof(Properties, name);
+    // Small buffers flushed every 100 ms, so the overlay's graph keeps up:
+    // with the default 64 KB a buffer holds seconds of frames.
+    p.props.LogFileMode = EVENT_TRACE_REAL_TIME_MODE | EVENT_TRACE_USE_MS_FLUSH_TIMER;
+    p.props.FlushTimer = 100;
+    p.props.BufferSize = 4; // KB
+    p.props.MinimumBuffers = 4;
+    p.props.MaximumBuffers = 32;
+    return p;
+}
+
+void stopSession()
+{
+    Properties p = makeProperties();
+    ControlTraceW(0, kSessionName, &p.props, EVENT_TRACE_CONTROL_STOP);
+}
+
+// Turns on one provider, only for its present event when Windows allows
+// filtering by event (8.1 and later), all its events otherwise.
+ULONG enableProvider(TRACEHANDLE session, const GUID& provider, USHORT eventId)
+{
+    EVENT_FILTER_EVENT_ID filter{};
+    filter.FilterIn = TRUE;
+    filter.Count = 1;
+    filter.Events[0] = eventId;
+    EVENT_FILTER_DESCRIPTOR desc{};
+    desc.Ptr = reinterpret_cast<ULONGLONG>(&filter);
+    desc.Size = sizeof(filter);
+    desc.Type = EVENT_FILTER_TYPE_EVENT_ID;
+    ENABLE_TRACE_PARAMETERS params{};
+    params.Version = ENABLE_TRACE_PARAMETERS_VERSION_2;
+    params.EnableFilterDesc = &desc;
+    params.FilterDescCount = 1;
+    ULONG st = EnableTraceEx2(session, &provider, EVENT_CONTROL_CODE_ENABLE_PROVIDER, TRACE_LEVEL_INFORMATION,
+                              kPresentKeywords, 0, 0, &params);
+    if (st != ERROR_SUCCESS)
+        st = EnableTraceEx2(session, &provider, EVENT_CONTROL_CODE_ENABLE_PROVIDER, TRACE_LEVEL_INFORMATION,
+                            kPresentKeywords, 0, 0, nullptr);
+    return st;
+}
+
+// Read by everyone in the session, written only by the helper (and
+// SYSTEM and administrators). The tray service runs without elevation.
+bool securityFor(const wchar_t* sddl, SECURITY_ATTRIBUTES& sa)
+{
+    sa = {sizeof(sa), nullptr, FALSE};
+    return ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, &sa.lpSecurityDescriptor,
+                                                                nullptr) != FALSE;
+}
+
+// --- Reader -------------------------------------------------------------
+
+HANDLE g_readMap = nullptr;
+const Shared* g_view = nullptr;
+ULONGLONG g_nextOpen = 0;
+
+bool openView()
+{
+    if (g_view)
+        return true;
+    const ULONGLONG now = GetTickCount64();
+    if (now < g_nextOpen)
+        return false;
+    g_nextOpen = now + 3000; // the helper isn't there: don't ask every tick
+    g_readMap = OpenFileMappingW(FILE_MAP_READ, FALSE, kMapName);
+    if (!g_readMap)
+        return false;
+    g_view = static_cast<const Shared*>(MapViewOfFile(g_readMap, FILE_MAP_READ, 0, 0, sizeof(Shared)));
+    if (!g_view) {
+        CloseHandle(g_readMap);
+        g_readMap = nullptr;
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+int runFrametimeMonitor(const std::filesystem::path& log)
+{
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, kMutexName);
+    if (GetLastError() == ERROR_ALREADY_EXISTS)
+        return 0;
+    std::error_code ec;
+    fs::create_directories(log.parent_path(), ec);
+    rl_log_open(log.c_str(), "monitor");
+
+    SECURITY_ATTRIBUTES mapSa{}, stopSa{};
+    const bool mapSec = securityFor(L"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GR;;;AU)", mapSa);
+    const bool stopSec = securityFor(L"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;AU)", stopSa);
+    HANDLE map = CreateFileMappingW(INVALID_HANDLE_VALUE, mapSec ? &mapSa : nullptr, PAGE_READWRITE, 0,
+                                    sizeof(Shared), kMapName);
+    HANDLE stop = CreateEventW(stopSec ? &stopSa : nullptr, TRUE, FALSE, kStopName);
+    if (mapSec)
+        LocalFree(mapSa.lpSecurityDescriptor);
+    if (stopSec)
+        LocalFree(stopSa.lpSecurityDescriptor);
+    if (stop)
+        ResetEvent(stop); // left signaled by an earlier stop that is still open somewhere
+    if (!map || !stop) {
+        mlog(RL_LOG_ERROR, "frametime: shared memory failed (%lu)", GetLastError());
+        return 1;
+    }
+    g_shared = static_cast<Shared*>(MapViewOfFile(map, FILE_MAP_WRITE, 0, 0, sizeof(Shared)));
+    if (!g_shared) {
+        mlog(RL_LOG_ERROR, "frametime: shared memory failed (%lu)", GetLastError());
+        return 1;
+    }
+    std::memset(g_shared, 0, sizeof(Shared));
+    g_shared->magic = kMagic;
+    g_shared->version = kVersion;
+
+    LARGE_INTEGER freq{};
+    QueryPerformanceFrequency(&freq);
+    g_qpcPerMs = static_cast<double>(freq.QuadPart) / 1000.0;
+
+    // A session left by a helper that didn't get to stop it.
+    stopSession();
+    Properties p = makeProperties();
+    TRACEHANDLE session = 0;
+    ULONG st = StartTraceW(&session, kSessionName, &p.props);
+    if (st != ERROR_SUCCESS) {
+        // ERROR_ACCESS_DENIED (5): not running as administrator.
+        mlog(RL_LOG_ERROR, "frametime: could not start the trace (%lu)", st);
+        return 2;
+    }
+    const ULONG dxgi = enableProvider(session, kDxgi, kDxgiPresentStart);
+    const ULONG d3d9 = enableProvider(session, kD3D9, kD3D9PresentStart);
+    if (dxgi != ERROR_SUCCESS || d3d9 != ERROR_SUCCESS) {
+        char buf[96];
+        snprintf(buf, sizeof(buf), "frametime: providers dxgi=%lu d3d9=%lu", dxgi, d3d9);
+        rl_log_write(RL_LOG_WARN, buf);
+    }
+
+    EVENT_TRACE_LOGFILEW logfile{};
+    logfile.LoggerName = const_cast<wchar_t*>(kSessionName);
+    logfile.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD;
+    logfile.EventRecordCallback = onEvent;
+    TRACEHANDLE trace = OpenTraceW(&logfile);
+    if (trace == INVALID_PROCESSTRACE_HANDLE) {
+        mlog(RL_LOG_ERROR, "frametime: could not open the trace (%lu)", GetLastError());
+        stopSession();
+        return 3;
+    }
+    // ProcessTrace blocks, calling onEvent, until the trace is closed.
+    std::thread reader([&] { ProcessTrace(&trace, 1, nullptr, nullptr); });
+    rl_log_write(RL_LOG_INFO, "frametime: measuring");
+
+    // Follow the window in front; the app's Turn off sets the stop event.
+    while (WaitForSingleObject(stop, 250) == WAIT_TIMEOUT) {
+        DWORD pid = 0;
+        if (HWND front = GetForegroundWindow())
+            GetWindowThreadProcessId(front, &pid);
+        g_target.store(pid, std::memory_order_relaxed);
+        g_shared->heartbeat = GetTickCount64();
+    }
+
+    rl_log_write(RL_LOG_INFO, "frametime: stopping");
+    CloseTrace(trace);
+    stopSession();
+    reader.join();
+    UnmapViewOfFile(g_shared);
+    CloseHandle(map);
+    CloseHandle(stop);
+    ReleaseMutex(mutex);
+    return 0;
+}
+
+void frametimeStopMonitor()
+{
+    HANDLE stop = OpenEventW(EVENT_MODIFY_STATE, FALSE, kStopName);
+    if (!stop)
+        return; // not running
+    SetEvent(stop);
+    CloseHandle(stop);
+    Sleep(1500); // it checks every 250 ms, then stops the trace and exits
+}
+
+bool frameStatsRead(size_t maxRecent, FrameStats& out)
+{
+    out = {};
+    if (!openView())
+        return false;
+    const Shared* s = g_view;
+    if (s->magic != kMagic || s->version != kVersion)
+        return false;
+    const ULONGLONG now = GetTickCount64();
+    // The helper stopped, or nothing in front has drawn a frame lately.
+    if (now - s->heartbeat > 3000 || now - s->lastFrame > 1000)
+        return false;
+    const LONG count = s->count;
+    MemoryBarrier(); // the count before the values it covers
+    const uint32_t n = static_cast<uint32_t>(std::min<LONG>(count, static_cast<LONG>(kRing) - 1));
+    if (n < 2)
+        return false;
+    std::vector<float> frames(n);
+    for (uint32_t i = 0; i < n; ++i)
+        frames[i] = s->ms[static_cast<uint32_t>(count - static_cast<LONG>(n) + static_cast<LONG>(i)) % kRing];
+
+    out.pid = static_cast<uint32_t>(s->pid);
+    // Average over the latest second of frames.
+    double sum = 0;
+    size_t used = 0;
+    for (size_t i = frames.size(); i-- > 0 && sum < 1000.0;) {
+        sum += frames[i];
+        ++used;
+    }
+    out.averageMs = used ? sum / static_cast<double>(used) : 0;
+    // 1% low from the slowest 1% of every frame kept (up to ~1000 frames).
+    std::vector<float> sorted = frames;
+    std::sort(sorted.begin(), sorted.end());
+    const size_t p99 = static_cast<size_t>(std::floor(0.99 * static_cast<double>(sorted.size() - 1)));
+    out.low1Fps = sorted[p99] > 0 ? 1000.0 / sorted[p99] : 0;
+    const size_t keep = std::min(maxRecent, frames.size());
+    out.recent.assign(frames.end() - static_cast<std::ptrdiff_t>(keep), frames.end());
+    return true;
+}
+
+} // namespace redline
