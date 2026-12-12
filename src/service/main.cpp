@@ -311,6 +311,7 @@ void loadOverlayConfig(bool force = false)
                     : corner == "bottom_left"  ? redline::OverlayCorner::BottomLeft
                     : corner == "bottom_right" ? redline::OverlayCorner::BottomRight
                                                : redline::OverlayCorner::TopLeft;
+    config.horizontal = readSetting(path, "overlay_layout", "vertical") == "horizontal";
     // Missing means "never chosen" (keep the defaults); an empty list is a
     // real choice of nothing.
     const std::string metrics = readSetting(path, "overlay_metrics", "\x01");

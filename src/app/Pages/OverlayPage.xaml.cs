@@ -22,6 +22,8 @@ public sealed partial class OverlayPage : Page
 
     private static readonly string[] Modes = ["off", "games", "always"];
 
+    private static readonly string[] Layouts = ["vertical", "horizontal"];
+
     private readonly List<(string Name, CheckBox Box)> _checks = [];
     private bool _loading;
     private bool _capturing;
@@ -46,6 +48,11 @@ public sealed partial class OverlayPage : Page
         foreach (var p in Positions)
             PositionBox.Items.Add(Loc.Get($"overlay.position.{p}"));
         PositionBox.SelectedIndex = Math.Max(Array.IndexOf(Positions, settings.OverlayPosition), 0);
+
+        LayoutBox.Items.Clear();
+        foreach (var l in Layouts)
+            LayoutBox.Items.Add(Loc.Get($"overlay.layout.{l}"));
+        LayoutBox.SelectedIndex = Math.Max(Array.IndexOf(Layouts, settings.OverlayLayout), 0);
 
         var chosen = settings.OverlayMetrics.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         _checks.Clear();
@@ -238,6 +245,14 @@ public sealed partial class OverlayPage : Page
         if (_loading || PositionBox.SelectedIndex < 0)
             return;
         AppSettings.Current.OverlayPosition = Positions[PositionBox.SelectedIndex];
+        AppSettings.Save();
+    }
+
+    private void LayoutBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || LayoutBox.SelectedIndex < 0)
+            return;
+        AppSettings.Current.OverlayLayout = Layouts[LayoutBox.SelectedIndex];
         AppSettings.Save();
     }
 

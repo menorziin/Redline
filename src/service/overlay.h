@@ -37,6 +37,7 @@ enum class OverlayMode { Off, Games, Always };
 struct OverlayConfig {
     OverlayMode mode = OverlayMode::Off;
     OverlayCorner corner = OverlayCorner::TopLeft;
+    bool horizontal = false; // one line across instead of a list
     uint32_t metrics = OVERLAY_FPS | OVERLAY_GPU_USAGE | OVERLAY_GPU_TEMP | OVERLAY_VRAM | OVERLAY_CPU_USAGE |
                        OVERLAY_RAM;
 };

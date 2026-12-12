@@ -24,6 +24,8 @@ public sealed class AppSettings
     // "games".
     [JsonPropertyName("overlay_mode")] public string? OverlayMode { get; set; }
     [JsonPropertyName("overlay_position")] public string OverlayPosition { get; set; } = "top_left";
+    // "vertical" (a list) or "horizontal" (one line across).
+    [JsonPropertyName("overlay_layout")] public string OverlayLayout { get; set; } = "vertical";
     [JsonPropertyName("overlay_metrics")] public string OverlayMetrics { get; set; } = "fps,gpu_usage,gpu_temp,vram,cpu_usage,ram";
 
     // Win32 hotkey: always Ctrl+Alt (MOD_CONTROL | MOD_ALT) plus a

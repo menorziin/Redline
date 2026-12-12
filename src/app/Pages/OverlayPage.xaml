@@ -20,6 +20,8 @@
                     <TextBlock x:Name="ModeHint" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
                     <ComboBox x:Name="PositionBox" Header="{l:Str Key=overlay.position}" MinWidth="240"
                               SelectionChanged="PositionBox_SelectionChanged" />
+                    <ComboBox x:Name="LayoutBox" Header="{l:Str Key=overlay.layout}" MinWidth="240"
+                              SelectionChanged="LayoutBox_SelectionChanged" />
                     <StackPanel Spacing="4">
                         <TextBlock Text="{l:Str Key=overlay.hotkey}" />
                         <StackPanel Orientation="Horizontal" Spacing="8">

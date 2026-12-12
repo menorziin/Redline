@@ -2,6 +2,7 @@
 
 #include <shellscalingapi.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -43,6 +44,10 @@ constexpr int kRowHeight = 19;
 constexpr int kAccentHeight = 2;
 constexpr int kMargin = 16;
 constexpr int kFontSize = 13;
+// Horizontal layout: space between a label and its value, and between
+// one metric and the next.
+constexpr int kLabelGap = 5;
+constexpr int kItemGap = 14;
 
 constexpr const char* kMetricNames[kOverlayMetricCount] = {
     "fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan",
@@ -62,6 +67,11 @@ struct State {
     RECT placed{};                      // where the box was last put
     UINT dpi = 96;
     std::vector<Row> rows;
+    // Horizontal layout: the widest each metric has been, so the box only
+    // grows and doesn't change size every second as the numbers change.
+    // Measured again when the metrics or the DPI change.
+    std::vector<int> itemWidths;
+    uint64_t widthsFor = 0;
 
     // CPU usage is the busy share of the time between two samples.
     ULONGLONG lastIdle = 0, lastKernel = 0, lastUser = 0;
@@ -283,7 +293,23 @@ void paint(HWND hwnd)
     HFONT valueFont = makeFont(FW_SEMIBOLD);
     SetBkMode(dc, TRANSPARENT);
     int y = scaled(kAccentHeight + kPadY);
+    if (g.config.horizontal) {
+        // Label then value, metric after metric, each in its own slot.
+        int x = scaled(kPadX);
+        for (size_t i = 0; i < g.rows.size() && i < g.itemWidths.size(); ++i) {
+            RECT r{x, y, x + g.itemWidths[i], y + scaled(kRowHeight)};
+            SelectObject(dc, labelFont);
+            SetTextColor(dc, kLabelColor);
+            DrawTextW(dc, g.rows[i].label, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(dc, valueFont);
+            SetTextColor(dc, kValueColor);
+            DrawTextW(dc, g.rows[i].value.c_str(), -1, &r, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            x += g.itemWidths[i] + scaled(kItemGap);
+        }
+    }
     for (const Row& row : g.rows) {
+        if (g.config.horizontal)
+            break;
         RECT r{scaled(kPadX), y, client.right - scaled(kPadX), y + scaled(kRowHeight)};
         SelectObject(dc, labelFont);
         SetTextColor(dc, kLabelColor);
@@ -303,6 +329,32 @@ void paint(HWND hwnd)
     EndPaint(hwnd, &ps);
 }
 
+// Horizontal layout: how wide each metric needs to be, never less than
+// it has been since the metrics or the DPI last changed.
+void measureItems()
+{
+    const uint64_t key = (static_cast<uint64_t>(g.dpi) << 32) | g.config.metrics;
+    if (key != g.widthsFor || g.itemWidths.size() != g.rows.size()) {
+        g.itemWidths.assign(g.rows.size(), 0);
+        g.widthsFor = key;
+    }
+    HDC dc = GetDC(nullptr);
+    HFONT labelFont = makeFont(FW_NORMAL);
+    HFONT valueFont = makeFont(FW_SEMIBOLD);
+    for (size_t i = 0; i < g.rows.size(); ++i) {
+        SIZE label{}, value{};
+        HGDIOBJ old = SelectObject(dc, labelFont);
+        GetTextExtentPoint32W(dc, g.rows[i].label, static_cast<int>(wcslen(g.rows[i].label)), &label);
+        SelectObject(dc, valueFont);
+        GetTextExtentPoint32W(dc, g.rows[i].value.c_str(), static_cast<int>(g.rows[i].value.size()), &value);
+        SelectObject(dc, old);
+        g.itemWidths[i] = std::max(g.itemWidths[i], static_cast<int>(label.cx + scaled(kLabelGap) + value.cx));
+    }
+    DeleteObject(labelFont);
+    DeleteObject(valueFont);
+    ReleaseDC(nullptr, dc);
+}
+
 // Puts the box in the chosen corner of the monitor the user is looking
 // at (the one with the window in front), above everything else.
 void place()
@@ -315,8 +367,15 @@ void place()
     if (SUCCEEDED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY)))
         g.dpi = dpiX;
 
-    const int width = scaled(kWidth);
-    const int height = scaled(kAccentHeight + 2 * kPadY) + scaled(kRowHeight) * static_cast<int>(g.rows.size());
+    int width = scaled(kWidth);
+    int height = scaled(kAccentHeight + 2 * kPadY) + scaled(kRowHeight) * static_cast<int>(g.rows.size());
+    if (g.config.horizontal) {
+        measureItems();
+        width = scaled(2 * kPadX) + scaled(kItemGap) * static_cast<int>(g.rows.size() > 0 ? g.rows.size() - 1 : 0);
+        for (int w : g.itemWidths)
+            width += w;
+        height = scaled(kAccentHeight + 2 * kPadY + kRowHeight);
+    }
     const RECT& area = mi.rcMonitor; // games cover the taskbar
     const bool left = g.config.corner == OverlayCorner::TopLeft || g.config.corner == OverlayCorner::BottomLeft;
     const bool top = g.config.corner == OverlayCorner::TopLeft || g.config.corner == OverlayCorner::TopRight;
