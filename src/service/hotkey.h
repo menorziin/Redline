@@ -16,10 +16,14 @@
 
 namespace redline {
 
-// Posts `message` to `target` each time Ctrl+Alt+`key` is pressed.
+// The shortcuts listened for: the overlay's and the quick panel's.
+enum HotkeySlot : WPARAM { kHotkeyOverlay = 0, kHotkeyPanel = 1, kHotkeySlots = 2 };
+
+// Posts `message` to `target` each time Ctrl+Alt+a slot's key is pressed,
+// with the slot in wParam.
 bool hotkeyStart(HWND target, UINT message);
-// Changes the key (a virtual-key code); Ctrl+Alt is fixed.
-void hotkeySetKey(UINT key);
+// Changes a slot's key (a virtual-key code, 0 for none); Ctrl+Alt is fixed.
+void hotkeySetKey(HotkeySlot slot, UINT key);
 void hotkeyStop();
 
 } // namespace redline

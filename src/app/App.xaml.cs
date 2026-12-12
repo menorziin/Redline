@@ -7,6 +7,7 @@ namespace Redline;
 public partial class App : Application
 {
     private MainWindow? _window;
+    private PanelWindow? _panel;
 
     public App()
     {
@@ -36,6 +37,26 @@ public partial class App : Application
         UnhandledException += (_, e) => Log.Error($"unhandled exception: {e.Exception}");
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"unhandled exception: {e.ExceptionObject}");
         TaskScheduler.UnobservedTaskException += (_, e) => Log.Error($"unobserved task exception: {e.Exception}");
+
+        // Ctrl+Alt+R: the service starts the app as the quick panel. One panel
+        // process at a time; a second start only shows the running one.
+        if (Environment.GetCommandLineArgs().Contains("--panel"))
+        {
+            var toggle = new EventWaitHandle(false, EventResetMode.AutoReset, PanelWindow.ToggleEventName, out bool created);
+            if (!created)
+            {
+                toggle.Set();
+                Exit();
+                return;
+            }
+            Log.Info("panel: starting");
+            if (!Gpu.Initialize())
+                Log.Error($"GPU initialization failed: {Gpu.StatusName(Gpu.InitStatus)}");
+            _panel = new PanelWindow(toggle);
+            Theme.Apply(_panel, AppSettings.Current.Theme);
+            _panel.ShowPanel();
+            return;
+        }
 
         if (!Gpu.Initialize())
             Log.Error($"GPU initialization failed: {Gpu.StatusName(Gpu.InitStatus)}");

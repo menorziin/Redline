@@ -55,6 +55,7 @@
                                 <Button Content="{l:Str Key=overlay.hotkey.reset}" Click="HotkeyReset_Click" />
                             </StackPanel>
                             <TextBlock Text="{l:Str Key=overlay.hotkey.desc}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
+                            <TextBlock Text="{l:Str Key=overlay.panel_hint}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
                             <InfoBar x:Name="HotkeyBar" IsClosable="True" />
                         </StackPanel>
                     </StackPanel>

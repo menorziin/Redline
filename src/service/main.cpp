@@ -41,6 +41,7 @@ constexpr int kProbeHotkey = 1; // only to see whether another program has the c
 // Always Ctrl+Alt plus a key the user picks; Ctrl+Alt+F by default.
 constexpr UINT kHotkeyMods = MOD_CONTROL | MOD_ALT;
 constexpr UINT kDefaultHotkeyKey = 'F';
+constexpr UINT kDefaultPanelKey = 'R'; // the quick panel, Ctrl+Alt+R
 constexpr UINT kWatchIntervalMs = 5000;
 // If the system survives this long after applying, the profile is
 // considered stable and the crash guard is cleared.
@@ -252,6 +253,7 @@ void loadLanguage(const fs::path& settingsPath)
 // the app show up right away.
 fs::file_time_type g_settingsTime{};
 UINT g_hotkeyMods = 0, g_hotkeyKey = 0;
+UINT g_panelKey = 0;
 bool g_hotkeyOk = false;
 
 // "Ctrl+Alt+F", with key names from the keyboard layout.
@@ -285,7 +287,7 @@ void applyHotkey(UINT mods, UINT key)
         return;
     g_hotkeyMods = mods;
     g_hotkeyKey = key;
-    redline::hotkeySetKey(key);
+    redline::hotkeySetKey(redline::kHotkeyOverlay, key);
     g_hotkeyOk = RegisterHotKey(g_app.hwnd, kProbeHotkey, mods | MOD_NOREPEAT, key) != FALSE;
     if (g_hotkeyOk)
         UnregisterHotKey(g_app.hwnd, kProbeHotkey);
@@ -342,6 +344,22 @@ void loadOverlayConfig(bool force = false)
     if (mods != kHotkeyMods || !allowed)
         key = kDefaultHotkeyKey;
     applyHotkey(kHotkeyMods, key);
+
+    // The quick panel: Ctrl+Alt+R unless settings pick another key the same
+    // way; none while the overlay already uses that key.
+    UINT panelKey = static_cast<UINT>(std::atoi(readSetting(path, "panel_hotkey_key", "0").c_str()));
+    const bool panelAllowed = (panelKey >= 'A' && panelKey <= 'Z') || (panelKey >= '0' && panelKey <= '9') ||
+                              (panelKey >= VK_F1 && panelKey <= VK_F12);
+    if (!panelAllowed)
+        panelKey = kDefaultPanelKey;
+    if (panelKey == key)
+        panelKey = 0;
+    if (panelKey != g_panelKey) {
+        g_panelKey = panelKey;
+        redline::hotkeySetKey(redline::kHotkeyPanel, panelKey);
+        if (panelKey == 0)
+            slog(RL_LOG_WARN, "quick panel hotkey off: the overlay uses the same key");
+    }
 }
 
 // Read on every game launch, so turning it off in the app takes effect
@@ -576,6 +594,23 @@ void watchTick(bool afterResume = false)
         notify(L"Redline", tr(S_REAPPLIED));
 }
 
+// The quick panel is the app started with --panel. Once it runs it stays
+// in the background, hidden, and a named event shows or hides it, so it
+// opens at once from the second time on (see PanelWindow.xaml.cs).
+void togglePanel()
+{
+    // The panel has to come in front of the game, which Windows only lets
+    // a program do when the one in front allows it.
+    AllowSetForegroundWindow(ASFW_ANY);
+    if (HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, L"Local\\RedlinePanelToggle")) {
+        SetEvent(ev);
+        CloseHandle(ev);
+        return;
+    }
+    const fs::path exe = exeDir() / L"Redline.exe";
+    ShellExecuteW(nullptr, L"open", exe.c_str(), L"--panel", exeDir().c_str(), SW_SHOWNORMAL);
+}
+
 void openApp()
 {
     const fs::path exe = exeDir() / L"Redline.exe";
@@ -683,7 +718,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_OVERLAY_HOTKEY:
-        redline::overlayToggle();
+        if (wp == redline::kHotkeyPanel)
+            togglePanel();
+        else
+            redline::overlayToggle();
         return 0;
     case WM_ENDSESSION:
         // A normal logoff or shutdown is not a crash: clear the guard so the

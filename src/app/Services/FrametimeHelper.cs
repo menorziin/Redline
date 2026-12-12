@@ -21,6 +21,10 @@ public static class FrametimeHelper
     private const int CpuTempTickOffset = 4128;
     private const int CpuTempOffset = 4136;
     private const int SharedSize = 4144;
+    // Version 3 and later: the CPU package power.
+    private const int CpuPowerOffset = 4140;
+    private const int CpuPowerTickOffset = 4144;
+    private const int SharedSizeV3 = 4152;
 
     // Whether the helper is running: it marks the shared memory every 250 ms.
     public static bool IsRunning()
@@ -54,6 +58,58 @@ public static class FrametimeHelper
                 return null;
             int hundredths = view.ReadInt32(CpuTempOffset);
             return hundredths > 0 ? hundredths / 100.0 : null;
+        }
+        catch (Exception e) when (e is FileNotFoundException or IOException or UnauthorizedAccessException
+                                      or ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
+    // The frame rate of the game in front over about the last second, from
+    // the frame times the helper measures (frametime.cpp: lastFrame at 16,
+    // the count at 28, a ring of 1024 frame times in ms from 32). The
+    // helper keeps measuring the game while the quick panel has focus.
+    public static double? Fps()
+    {
+        const int lastFrameOffset = 16, countOffset = 28, ringOffset = 32, ring = 1024;
+        try
+        {
+            using var map = MemoryMappedFile.OpenExisting(MapName, MemoryMappedFileRights.Read);
+            using var view = map.CreateViewAccessor(0, SharedSize, MemoryMappedFileAccess.Read);
+            if (view.ReadUInt32(0) != Magic || view.ReadUInt32(4) < 2)
+                return null;
+            ulong now = (ulong)Environment.TickCount64;
+            if (now - view.ReadUInt64(8) > 3000 || now - view.ReadUInt64(lastFrameOffset) > 1500)
+                return null;
+            int count = view.ReadInt32(countOffset);
+            double sum = 0;
+            int frames = 0;
+            for (int i = count - 1; i >= 0 && frames < ring && sum < 1000; --i, ++frames)
+                sum += view.ReadSingle(ringOffset + (i % ring) * sizeof(float));
+            return frames > 0 && sum > 0 ? frames * 1000.0 / sum : null;
+        }
+        catch (Exception e) when (e is FileNotFoundException or IOException or UnauthorizedAccessException
+                                      or ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
+    // The CPU package power the helper reads through PawnIO, in W, if any.
+    public static double? CpuPower()
+    {
+        try
+        {
+            using var map = MemoryMappedFile.OpenExisting(MapName, MemoryMappedFileRights.Read);
+            using var view = map.CreateViewAccessor(0, SharedSizeV3, MemoryMappedFileAccess.Read);
+            if (view.ReadUInt32(0) != Magic || view.ReadUInt32(4) < 3)
+                return null;
+            ulong now = (ulong)Environment.TickCount64;
+            if (now - view.ReadUInt64(8) > 3000 || now - view.ReadUInt64(CpuPowerTickOffset) > 3000)
+                return null;
+            int tenths = view.ReadInt32(CpuPowerOffset);
+            return tenths > 0 ? tenths / 10.0 : null;
         }
         catch (Exception e) when (e is FileNotFoundException or IOException or UnauthorizedAccessException
                                       or ArgumentOutOfRangeException)

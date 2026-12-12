@@ -14,6 +14,7 @@
 #include <cstring>
 #include <filesystem>
 #include <initializer_list>
+#include <iterator>
 #include <thread>
 
 #include "redline/redline.h"
@@ -94,6 +95,23 @@ void mlog(int32_t level, const char* fmt, unsigned long a = 0)
     char buf[256];
     snprintf(buf, sizeof(buf), fmt, a);
     rl_log_write(level, buf);
+}
+
+// Whether a process is Redline itself (the app or the quick panel).
+bool isRedline(DWORD pid)
+{
+    if (pid == 0)
+        return false;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process)
+        return false;
+    wchar_t buf[MAX_PATH * 2] = {};
+    DWORD size = static_cast<DWORD>(std::size(buf));
+    bool redline = false;
+    if (QueryFullProcessImageNameW(process, 0, buf, &size))
+        redline = _wcsicmp(std::filesystem::path(buf).filename().c_str(), L"Redline.exe") == 0;
+    CloseHandle(process);
+    return redline;
 }
 
 // Called on the trace thread for every event the session lets through.
@@ -323,11 +341,20 @@ int runFrametimeMonitor(const std::filesystem::path& log)
     unsigned tick = 0;
 
     // Follow the window in front; the app's Turn off sets the stop event.
+    // Redline's own windows (the quick panel takes focus over the game)
+    // keep the game measured.
+    DWORD lastPid = 0;
+    bool lastIsRedline = false;
     while (WaitForSingleObject(stop, 250) == WAIT_TIMEOUT) {
         DWORD pid = 0;
         if (HWND front = GetForegroundWindow())
             GetWindowThreadProcessId(front, &pid);
-        g_target.store(pid, std::memory_order_relaxed);
+        if (pid != lastPid) {
+            lastPid = pid;
+            lastIsRedline = isRedline(pid);
+        }
+        if (!lastIsRedline)
+            g_target.store(pid, std::memory_order_relaxed);
         const ULONGLONG now = GetTickCount64();
         g_shared->heartbeat = now;
 

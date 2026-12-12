@@ -172,6 +172,13 @@ public static class Gpu
         }
     }
 
+    // The driver's frame rate of the game in front, if it has one.
+    public static int? Fps()
+    {
+        lock (Lock)
+            return IsReady && rl_fps_get(out int fps) == RL_OK ? fps : null;
+    }
+
     public static Metrics? ReadMetrics()
     {
         lock (Lock)
