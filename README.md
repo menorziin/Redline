@@ -27,8 +27,9 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 - [x] English and Brazilian Portuguese, light and dark theme
 - [ ] FSR: scan installed games and update FSR DLLs (with backup)
 - [ ] Per-game profiles
-- [ ] Real frametime and 1% lows in the overlay (in progress: DirectX games)
-- [ ] CPU temperature through the PawnIO driver (optional; in progress: AMD Ryzen)
+- [x] Real frametime, 1% lows and a frametime graph in the overlay (DirectX, Vulkan and OpenGL games)
+- [x] CPU temperature through the PawnIO driver (optional; AMD Ryzen)
+- [x] Fan hysteresis, so the fan doesn't keep spinning up and down
 - [ ] In-game panel with quick settings
 - [x] FSR 4 notice when a game that supports it starts
 - [x] Updates from inside the app (Settings › Updates)
