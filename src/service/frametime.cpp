@@ -1,5 +1,7 @@
 #include "frametime.h"
 
+#include "cputemp.h"
+
 #include <evntcons.h>
 #include <evntrace.h>
 #include <sddl.h>
@@ -33,7 +35,7 @@ constexpr wchar_t kMutexName[] = L"Local\\RedlineFrametimeMonitor";
 constexpr wchar_t kSessionName[] = L"Redline Frametime";
 
 constexpr uint32_t kMagic = 0x54464C52; // "RLFT"
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2; // 2: CPU temperature
 constexpr uint32_t kRing = 1024;
 
 struct Shared {
@@ -44,6 +46,8 @@ struct Shared {
     volatile LONG pid;            // process the frames belong to
     volatile LONG count;          // frames written since pid was set
     float ms[kRing];              // ring of frame times, at count % kRing
+    volatile ULONGLONG cpuTempTick; // GetTickCount64 at the latest reading
+    volatile LONG cpuTemp;          // CPU temperature in hundredths of °C (cputemp.h)
 };
 
 // The event providers and the "a frame is being presented" events, as
@@ -259,14 +263,38 @@ int runFrametimeMonitor(const std::filesystem::path& log)
     std::thread reader([&] { ProcessTrace(&trace, 1, nullptr, nullptr); });
     rl_log_write(RL_LOG_INFO, "frametime: measuring");
 
+    // The CPU temperature, when PawnIO is installed. Tried again every
+    // minute, so installing it later needs no restart.
+    wchar_t exe[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    const fs::path module = fs::path(exe).parent_path() / L"pawnio" / L"AMDFamily17.bin";
+    CpuTemp cpu;
+    bool cpuOk = cpu.open(module);
+    ULONGLONG nextCpuOpen = GetTickCount64() + 60000;
+    unsigned tick = 0;
+
     // Follow the window in front; the app's Turn off sets the stop event.
     while (WaitForSingleObject(stop, 250) == WAIT_TIMEOUT) {
         DWORD pid = 0;
         if (HWND front = GetForegroundWindow())
             GetWindowThreadProcessId(front, &pid);
         g_target.store(pid, std::memory_order_relaxed);
-        g_shared->heartbeat = GetTickCount64();
+        const ULONGLONG now = GetTickCount64();
+        g_shared->heartbeat = now;
+
+        if (++tick % 4 != 0) // the temperature once a second
+            continue;
+        if (!cpuOk && now >= nextCpuOpen) {
+            cpuOk = cpu.open(module);
+            nextCpuOpen = now + 60000;
+        }
+        double celsius = 0;
+        if (cpuOk && cpu.read(celsius)) {
+            g_shared->cpuTemp = static_cast<LONG>(celsius * 100.0);
+            g_shared->cpuTempTick = now;
+        }
     }
+    cpu.close();
 
     rl_log_write(RL_LOG_INFO, "frametime: stopping");
     CloseTrace(trace);
@@ -287,6 +315,20 @@ void frametimeStopMonitor()
     SetEvent(stop);
     CloseHandle(stop);
     Sleep(1500); // it checks every 250 ms, then stops the trace and exits
+}
+
+bool cpuTempRead(double& celsius)
+{
+    if (!openView())
+        return false;
+    const Shared* s = g_view;
+    if (s->magic != kMagic || s->version != kVersion)
+        return false;
+    const ULONGLONG now = GetTickCount64();
+    if (now - s->heartbeat > 3000 || now - s->cpuTempTick > 3000 || s->cpuTemp <= 0)
+        return false;
+    celsius = s->cpuTemp / 100.0;
+    return true;
 }
 
 bool frameStatsRead(size_t maxRecent, FrameStats& out)

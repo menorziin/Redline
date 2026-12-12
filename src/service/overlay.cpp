@@ -71,7 +71,7 @@ constexpr COLORREF kRamColor = RGB(0xE8, 0x80, 0xD0);
 
 constexpr const char* kMetricNames[kOverlayMetricCount] = {
     "fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan",
-    "frametime",
+    "frametime", "cpu_temp",
 };
 
 struct Row {
@@ -298,6 +298,10 @@ void sample()
     }
     if (want & OVERLAY_CPU_USAGE)
         add(OVERLAY_CPU_USAGE, cpu ? number(*cpu, 0) + L"%" : dash);
+    if (want & OVERLAY_CPU_TEMP) {
+        double celsius = 0;
+        add(OVERLAY_CPU_TEMP, cpuTempRead(celsius) ? number(celsius, 0) + L" °C" : dash);
+    }
     if (want & OVERLAY_RAM) {
         MEMORYSTATUSEX mem{sizeof(mem)};
         if (GlobalMemoryStatusEx(&mem)) {
@@ -341,6 +345,7 @@ std::vector<Item> items()
             break;
         }
         case OVERLAY_CPU_USAGE:
+        case OVERLAY_CPU_TEMP:
             group(L"CPU", kCpuColor).parts.push_back({nullptr, row.value});
             break;
         case OVERLAY_RAM:

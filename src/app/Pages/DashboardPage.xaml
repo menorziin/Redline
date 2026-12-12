@@ -109,6 +109,11 @@
                             <TextBlock Text="{l:Str Key=dashboard.tuning}" Style="{StaticResource MetricLabelStyle}" />
                             <TextBlock x:Name="TuningText" Text="—" Style="{StaticResource MetricValueStyle}" />
                         </StackPanel>
+                        <!-- Through PawnIO, read by the advanced measurements helper. -->
+                        <StackPanel x:Name="CpuTempPanel" Grid.Row="1" Grid.Column="3">
+                            <TextBlock Text="{l:Str Key=dashboard.cpu_temp}" Style="{StaticResource MetricLabelStyle}" />
+                            <TextBlock x:Name="CpuTempText" Text="—" Style="{StaticResource MetricValueStyle}" />
+                        </StackPanel>
                     </Grid>
                 </Border>
             </StackPanel>

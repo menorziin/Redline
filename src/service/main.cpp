@@ -115,6 +115,7 @@ enum Str {
     S_OV_RAM,
     S_OV_FAN,
     S_OV_FRAMETIME,
+    S_OV_CPU_TEMP,
     S_COUNT,
 };
 
@@ -148,6 +149,7 @@ const wchar_t* const kEnglish[S_COUNT] = {
     L"RAM",
     L"Fan",
     L"Frame time",
+    L"CPU temp",
 };
 
 const wchar_t* const kPortuguese[S_COUNT] = {
@@ -180,6 +182,7 @@ const wchar_t* const kPortuguese[S_COUNT] = {
     L"RAM",
     L"Ventoinha",
     L"Frametime",
+    L"Temp. CPU",
 };
 
 const wchar_t* const* g_strings = kEnglish;

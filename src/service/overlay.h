@@ -25,8 +25,9 @@ enum OverlayMetric : uint32_t {
     OVERLAY_RAM = 1u << 8,
     OVERLAY_FAN = 1u << 9,
     OVERLAY_FRAMETIME = 1u << 10, // graph, average and 1% low (frametime.h)
+    OVERLAY_CPU_TEMP = 1u << 11,  // through PawnIO (cputemp.h)
 };
-constexpr int kOverlayMetricCount = 11;
+constexpr int kOverlayMetricCount = 12;
 
 enum class OverlayCorner { TopLeft, TopRight, BottomLeft, BottomRight, TopCenter };
 

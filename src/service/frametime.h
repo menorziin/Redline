@@ -10,6 +10,8 @@
 // shared memory, and the tray service, running without elevation, reads
 // them for the overlay.
 //
+// The helper also reads the CPU temperature, through PawnIO (cputemp.h).
+//
 // Covered: DXGI (Direct3D 10, 11, 12) and Direct3D 9, which is what nearly
 // every Windows game presents through. Vulkan and OpenGL games present
 // through the kernel instead and are not measured yet.
@@ -37,6 +39,10 @@ struct FrameStats {
     double averageMs = 0;       // over about the last second
     double low1Fps = 0;         // 1% low: the FPS of the slowest 1% of frames
 };
+
+// The CPU temperature the helper read through PawnIO (cputemp.h), in °C.
+// False when the helper or PawnIO isn't running.
+bool cpuTempRead(double& celsius);
 
 // Reads the helper's latest numbers. False when the helper isn't running,
 // or the game in front hasn't presented a frame for a moment.

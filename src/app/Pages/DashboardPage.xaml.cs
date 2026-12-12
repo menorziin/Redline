@@ -60,6 +60,11 @@ public sealed partial class DashboardPage : Page
 
         Show(v, MetricFlags.VramClock, VramClockText, $"{v.VramClockMhz} MHz");
         Show(v, MetricFlags.Hotspot, HotspotText, $"{v.HotspotC:0} °C");
+        // Not from the GPU: the helper reads it through PawnIO. When there's
+        // nothing, the tooltip says where to turn it on.
+        double? cpuTemp = FrametimeHelper.CpuTemperature();
+        CpuTempText.Text = cpuTemp is { } c ? $"{c:0} °C" : "—";
+        ToolTipService.SetToolTip(CpuTempPanel, cpuTemp is null ? Loc.Get("dashboard.cpu_temp.unavailable") : null);
         Show(v, MetricFlags.MemTemp, MemTempText, $"{v.MemTempC:0} °C");
         Show(v, MetricFlags.Fan, FanText, v.FanRpm == 0 ? Loc.Get("dashboard.fan_stopped") : $"{v.FanRpm} RPM");
         string total = Gpu.VramTotalMb > 0 ? $" / {Gpu.VramTotalMb} MB" : " MB";

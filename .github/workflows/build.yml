@@ -73,6 +73,24 @@ jobs:
           }
           Copy-Item LICENSE $env:PACKAGE_DIR
 
+      # PawnIO, for the CPU temperature (src/service/cputemp.h): its setup,
+      # which the app runs when the user asks, and the signed AMD module.
+      # Pinned releases; both are redistributable (GPL 2 with an exception
+      # for programs talking to it through its device interface, and LGPL
+      # 2.1), with their source linked in pawnio\README.txt.
+      - name: PawnIO
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:PACKAGE_DIR 'pawnio'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Invoke-WebRequest 'https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe' -OutFile (Join-Path $dir 'PawnIO_setup.exe')
+          Invoke-WebRequest 'https://github.com/namazso/PawnIO.Modules/releases/download/0.2.11/release_0_2_11.zip' -OutFile modules.zip
+          Expand-Archive modules.zip -DestinationPath modules -Force
+          $module = Get-ChildItem modules -Recurse -Filter 'AMDFamily17.bin' | Select-Object -First 1
+          if (-not $module) { Write-Error 'AMDFamily17.bin not found in the PawnIO modules release'; exit 1 }
+          Copy-Item $module.FullName $dir
+          Copy-Item installer/pawnio-README.txt (Join-Path $dir 'README.txt')
+
       - name: Installer
         shell: pwsh
         run: |

@@ -6,6 +6,7 @@ add_executable(redline-service WIN32
     overlay.cpp
     hotkey.cpp
     frametime.cpp
+    cputemp.cpp
     service.rc
 )
 target_link_libraries(redline-service PRIVATE redline_core shell32 advapi32 ole32 dwmapi shcore)

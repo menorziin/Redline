@@ -65,6 +65,12 @@
                             <Button x:Name="FrametimeButton" Click="FrametimeButton_Click" />
                             <TextBlock x:Name="FrametimeStatus" VerticalAlignment="Center" TextWrapping="Wrap" />
                         </StackPanel>
+                        <TextBlock Text="{l:Str Key=overlay.cputemp}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
+                        <TextBlock Text="{l:Str Key=overlay.cputemp.desc}" Style="{StaticResource SecondaryBodyStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Button x:Name="PawnIoButton" Content="{l:Str Key=overlay.cputemp.install}" Click="PawnIoButton_Click" />
+                            <TextBlock x:Name="CpuTempStatus" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

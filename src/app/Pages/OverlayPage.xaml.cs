@@ -17,7 +17,7 @@ public sealed partial class OverlayPage : Page
     // Same names and order as the service (overlay.cpp).
     private static readonly string[] Metrics =
         ["fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan",
-         "frametime"];
+         "frametime", "cpu_temp"];
 
     private static readonly string[] Positions = ["top_left", "top_center", "top_right", "bottom_left", "bottom_right"];
 
@@ -89,6 +89,36 @@ public sealed partial class OverlayPage : Page
         FrametimeStatus.Text = Loc.Get(running ? "overlay.frametime.on"
             : enabled ? "overlay.frametime.stopped"
             : "overlay.frametime.off");
+        UpdateCpuTemp(running);
+    }
+
+    private void UpdateCpuTemp(bool helperRunning)
+    {
+        bool installed = FrametimeHelper.IsPawnIoInstalled();
+        PawnIoButton.Visibility = installed || !FrametimeHelper.CanInstallPawnIo ? Visibility.Collapsed : Visibility.Visible;
+        CpuTempStatus.Text = FrametimeHelper.CpuTemperature() is { } celsius
+            ? Loc.Format("overlay.cputemp.reading", Math.Round(celsius).ToString("0"))
+            : !installed ? Loc.Get("overlay.cputemp.not_installed")
+            : !helperRunning ? Loc.Get("overlay.cputemp.needs_helper")
+            : Loc.Get("overlay.cputemp.waiting");
+    }
+
+    private async void PawnIoButton_Click(object sender, RoutedEventArgs e)
+    {
+        PawnIoButton.IsEnabled = false;
+        try
+        {
+            if (!await FrametimeHelper.InstallPawnIoAsync())
+            {
+                CpuTempStatus.Text = Loc.Get("overlay.cputemp.install_failed");
+                return;
+            }
+            UpdateCpuTemp(FrametimeHelper.IsRunning());
+        }
+        finally
+        {
+            PawnIoButton.IsEnabled = true;
+        }
     }
 
     private async void FrametimeButton_Click(object sender, RoutedEventArgs e)
