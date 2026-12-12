@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <initializer_list>
 #include <thread>
 
 #include "redline/redline.h"
@@ -58,6 +59,24 @@ constexpr USHORT kDxgiPresentStart = 0x2A;
 constexpr USHORT kD3D9PresentStart = 0x01;
 constexpr ULONGLONG kPresentKeywords = 0x8000000000000002ull; // analytic channel + "events"
 
+// Vulkan and OpenGL don't go through DXGI or D3D9: their frames are seen
+// only in the graphics kernel, whose events fire for every API. Present_Info
+// ends a kernel present and the PresentHistory events hand a frame to the
+// display; PresentMon reads the same ones for games outside DirectX. The
+// Performance keyword is left out, as PresentMon does, for its side effects.
+constexpr GUID kDxgKrnl = {0x802EC45A, 0x1E99, 0x4B83, {0x99, 0x20, 0x87, 0xC9, 0x82, 0x77, 0xBA, 0x9D}};
+constexpr USHORT kKrnlPresentInfo = 0x00B8;
+constexpr USHORT kKrnlPresentHistory = 0x00AB;
+constexpr USHORT kKrnlPresentHistoryDetailed = 0x00D7;
+constexpr ULONGLONG kKrnlKeywords = 0x0000000008000001ull; // Base + Present (Windows 11)
+
+// A game whose DirectX frames were seen this recently is measured by them
+// alone, so its kernel events don't count each frame twice.
+constexpr double kDirectXHoldMs = 2000;
+// The kernel events of one frame come within microseconds of each other;
+// nothing runs at 1000 FPS, so closer than this is the same frame.
+constexpr double kSameFrameMs = 1.0;
+
 // --- Helper -------------------------------------------------------------
 
 Shared* g_shared = nullptr;
@@ -65,6 +84,8 @@ std::atomic<DWORD> g_target{0}; // the process in front
 double g_qpcPerMs = 0;
 DWORD g_lastPid = 0;
 LONGLONG g_lastStamp = 0;
+bool g_lastKernel = false;    // the latest frame came from the kernel events
+LONGLONG g_directXStamp = 0;  // the latest DirectX frame of the game in front
 
 void mlog(int32_t level, const char* fmt, unsigned long a = 0)
 {
@@ -78,18 +99,36 @@ void WINAPI onEvent(PEVENT_RECORD record)
 {
     const EVENT_HEADER& h = record->EventHeader;
     const USHORT id = h.EventDescriptor.Id;
-    const bool present = (IsEqualGUID(h.ProviderId, kDxgi) && id == kDxgiPresentStart) ||
+    const bool directX = (IsEqualGUID(h.ProviderId, kDxgi) && id == kDxgiPresentStart) ||
                          (IsEqualGUID(h.ProviderId, kD3D9) && id == kD3D9PresentStart);
+    const bool kernel = !directX && IsEqualGUID(h.ProviderId, kDxgKrnl) &&
+                        (id == kKrnlPresentInfo || id == kKrnlPresentHistory || id == kKrnlPresentHistoryDetailed);
     const DWORD target = g_target.load(std::memory_order_relaxed);
-    if (!present || target == 0 || h.ProcessId != target)
+    if ((!directX && !kernel) || target == 0 || h.ProcessId != target)
         return;
     const LONGLONG stamp = h.TimeStamp.QuadPart; // QPC ticks (ClientContext 1)
     if (g_lastPid != target) {
         // A new game in front: start its frames over.
         g_lastPid = target;
         g_lastStamp = stamp;
+        g_lastKernel = kernel;
+        g_directXStamp = directX ? stamp : 0;
         g_shared->count = 0;
         g_shared->pid = static_cast<LONG>(target);
+        return;
+    }
+    if (directX) {
+        g_directXStamp = stamp;
+    } else {
+        if (g_directXStamp != 0 && (stamp - g_directXStamp) / g_qpcPerMs < kDirectXHoldMs)
+            return; // a DirectX game: its own events measure it
+        if (g_lastKernel && (stamp - g_lastStamp) / g_qpcPerMs < kSameFrameMs)
+            return; // another event of the frame just counted
+    }
+    if (kernel != g_lastKernel) {
+        // Switched between the two kinds of events: the gap isn't a frame.
+        g_lastKernel = kernel;
+        g_lastStamp = stamp;
         return;
     }
     const double ms = (stamp - g_lastStamp) / g_qpcPerMs;
@@ -132,27 +171,32 @@ void stopSession()
     ControlTraceW(0, kSessionName, &p.props, EVENT_TRACE_CONTROL_STOP);
 }
 
-// Turns on one provider, only for its present event when Windows allows
-// filtering by event (8.1 and later), all its events otherwise.
-ULONG enableProvider(TRACEHANDLE session, const GUID& provider, USHORT eventId)
+// Turns on one provider, only for the given events when Windows allows
+// filtering by event (8.1 and later). Without the filter a chatty provider
+// (the graphics kernel) is better left off: allUnfiltered says whether to
+// fall back to all of its events.
+ULONG enableProvider(TRACEHANDLE session, const GUID& provider, std::initializer_list<USHORT> ids,
+                     ULONGLONG keywords, bool allUnfiltered)
 {
-    EVENT_FILTER_EVENT_ID filter{};
-    filter.FilterIn = TRUE;
-    filter.Count = 1;
-    filter.Events[0] = eventId;
+    alignas(EVENT_FILTER_EVENT_ID) unsigned char buf[sizeof(EVENT_FILTER_EVENT_ID) + 8 * sizeof(USHORT)]{};
+    auto* filter = reinterpret_cast<EVENT_FILTER_EVENT_ID*>(buf);
+    filter->FilterIn = TRUE;
+    filter->Count = 0;
+    for (USHORT id : ids)
+        filter->Events[filter->Count++] = id;
     EVENT_FILTER_DESCRIPTOR desc{};
-    desc.Ptr = reinterpret_cast<ULONGLONG>(&filter);
-    desc.Size = sizeof(filter);
+    desc.Ptr = reinterpret_cast<ULONGLONG>(filter);
+    desc.Size = static_cast<ULONG>(offsetof(EVENT_FILTER_EVENT_ID, Events) + filter->Count * sizeof(USHORT));
     desc.Type = EVENT_FILTER_TYPE_EVENT_ID;
     ENABLE_TRACE_PARAMETERS params{};
     params.Version = ENABLE_TRACE_PARAMETERS_VERSION_2;
     params.EnableFilterDesc = &desc;
     params.FilterDescCount = 1;
     ULONG st = EnableTraceEx2(session, &provider, EVENT_CONTROL_CODE_ENABLE_PROVIDER, TRACE_LEVEL_INFORMATION,
-                              kPresentKeywords, 0, 0, &params);
-    if (st != ERROR_SUCCESS)
+                              keywords, 0, 0, &params);
+    if (st != ERROR_SUCCESS && allUnfiltered)
         st = EnableTraceEx2(session, &provider, EVENT_CONTROL_CODE_ENABLE_PROVIDER, TRACE_LEVEL_INFORMATION,
-                            kPresentKeywords, 0, 0, nullptr);
+                            keywords, 0, 0, nullptr);
     return st;
 }
 
@@ -241,11 +285,14 @@ int runFrametimeMonitor(const std::filesystem::path& log)
         mlog(RL_LOG_ERROR, "frametime: could not start the trace (%lu)", st);
         return 2;
     }
-    const ULONG dxgi = enableProvider(session, kDxgi, kDxgiPresentStart);
-    const ULONG d3d9 = enableProvider(session, kD3D9, kD3D9PresentStart);
-    if (dxgi != ERROR_SUCCESS || d3d9 != ERROR_SUCCESS) {
+    const ULONG dxgi = enableProvider(session, kDxgi, {kDxgiPresentStart}, kPresentKeywords, true);
+    const ULONG d3d9 = enableProvider(session, kD3D9, {kD3D9PresentStart}, kPresentKeywords, true);
+    const ULONG krnl = enableProvider(session, kDxgKrnl,
+                                      {kKrnlPresentInfo, kKrnlPresentHistory, kKrnlPresentHistoryDetailed},
+                                      kKrnlKeywords, false);
+    if (dxgi != ERROR_SUCCESS || d3d9 != ERROR_SUCCESS || krnl != ERROR_SUCCESS) {
         char buf[96];
-        snprintf(buf, sizeof(buf), "frametime: providers dxgi=%lu d3d9=%lu", dxgi, d3d9);
+        snprintf(buf, sizeof(buf), "frametime: providers dxgi=%lu d3d9=%lu kernel=%lu", dxgi, d3d9, krnl);
         rl_log_write(RL_LOG_WARN, buf);
     }
 

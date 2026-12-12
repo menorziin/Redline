@@ -12,9 +12,9 @@
 //
 // The helper also reads the CPU temperature, through PawnIO (cputemp.h).
 //
-// Covered: DXGI (Direct3D 10, 11, 12) and Direct3D 9, which is what nearly
-// every Windows game presents through. Vulkan and OpenGL games present
-// through the kernel instead and are not measured yet.
+// DirectX 9 to 12 games are measured by their DXGI and D3D9 present events;
+// Vulkan and OpenGL games, which don't use either, by the graphics kernel's
+// present events, which every API ends up in.
 #pragma once
 
 #include <windows.h>

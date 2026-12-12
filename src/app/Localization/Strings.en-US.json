@@ -134,7 +134,7 @@
   "overlay.cputemp.waiting": "PawnIO is installed. The temperature shows up within a minute; if it doesn't, this processor isn't supported.",
   "overlay.desc": "Shows the metrics you pick in a corner of the screen while you play. The shortcut shows or hides it at any time, in games too.",
   "overlay.frametime": "Advanced measurements",
-  "overlay.frametime.desc": "Frame time (graph and 1% low) and CPU temperature. They need administrator rights: when you turn them on, Windows asks once to create a task that starts with it. Frame time works in DirectX 9 to 12 games; not yet in Vulkan and OpenGL.",
+  "overlay.frametime.desc": "Frame time (graph and 1% low) and CPU temperature. They need administrator rights: when you turn them on, Windows asks once to create a task that starts with it. Frame time works in DirectX, Vulkan and OpenGL games.",
   "overlay.frametime.disable": "Turn off",
   "overlay.frametime.enable": "Turn on",
   "overlay.frametime.failed": "Couldn't turn it on. Administrator rights are needed to measure frame times.",
