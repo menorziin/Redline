@@ -13,157 +13,160 @@
         </Grid.RowDefinitions>
 
         <ScrollViewer>
-            <StackPanel Padding="32,24" Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
-                <StackPanel Spacing="2">
-                    <TextBlock Text="{l:Str Key=tuning.title}" Style="{StaticResource TitleTextBlockStyle}" />
-                    <TextBlock Text="{l:Str Key=tuning.subtitle}" Style="{StaticResource SecondaryBodyStyle}" />
-                </StackPanel>
-
-                <InfoBar x:Name="WarningBar" Severity="Warning" IsOpen="True" IsClosable="True"
-                         Title="{l:Str Key=tuning.warning.title}"
-                         Message="{l:Str Key=tuning.warning.message}" />
-
-                <!-- Mode -->
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{l:Str Key=tuning.mode}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <RadioButtons x:Name="ModeRadio" MaxColumns="2" SelectionChanged="ModeRadio_SelectionChanged">
-                            <RadioButton Content="{l:Str Key=tuning.mode.preset}" />
-                            <RadioButton Content="{l:Str Key=tuning.mode.custom}" />
-                        </RadioButtons>
-                        <ComboBox x:Name="PresetBox" Header="{l:Str Key=tuning.preset}" MinWidth="240"
-                                  SelectionChanged="AnyChange" />
+            <!-- Centers the content and caps its width (see ContentColumn). -->
+            <c:ContentColumn MaxContentWidth="900">
+                <StackPanel Padding="32,24" Spacing="16">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{l:Str Key=tuning.title}" Style="{StaticResource TitleTextBlockStyle}" />
+                        <TextBlock Text="{l:Str Key=tuning.subtitle}" Style="{StaticResource SecondaryBodyStyle}" />
                     </StackPanel>
-                </Border>
 
-                <StackPanel x:Name="CustomPanel" Spacing="16">
-                    <!-- GPU -->
+                    <InfoBar x:Name="WarningBar" Severity="Warning" IsOpen="True" IsClosable="True"
+                             Title="{l:Str Key=tuning.warning.title}"
+                             Message="{l:Str Key=tuning.warning.message}" />
+
+                    <!-- Mode -->
                     <Border Style="{StaticResource CardBorderStyle}">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="{l:Str Key=tuning.gpu}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="GfxUnsupported" Text="{l:Str Key=tuning.gpu.unsupported}"
-                                       Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
-                            <StackPanel x:Name="GfxPanel" Spacing="8">
-                                <Grid x:Name="MinClockRow" ColumnSpacing="12" Visibility="Collapsed">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Slider x:Name="MinClockSlider" />
-                                    <NumberBox x:Name="MinClockBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
-                                               SpinButtonPlacementMode="Compact" />
-                                </Grid>
-                                <Grid x:Name="MaxClockRow" ColumnSpacing="12" Visibility="Collapsed">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Slider x:Name="MaxClockSlider" />
-                                    <NumberBox x:Name="MaxClockBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
-                                               SpinButtonPlacementMode="Compact" />
-                                </Grid>
-                                <Grid x:Name="VoltageRow" ColumnSpacing="12" Visibility="Collapsed">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Slider x:Name="VoltageSlider" />
-                                    <NumberBox x:Name="VoltageBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
-                                               SpinButtonPlacementMode="Compact" />
-                                </Grid>
-                            </StackPanel>
+                            <TextBlock Text="{l:Str Key=tuning.mode}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <RadioButtons x:Name="ModeRadio" MaxColumns="2" SelectionChanged="ModeRadio_SelectionChanged">
+                                <RadioButton Content="{l:Str Key=tuning.mode.preset}" />
+                                <RadioButton Content="{l:Str Key=tuning.mode.custom}" />
+                            </RadioButtons>
+                            <ComboBox x:Name="PresetBox" Header="{l:Str Key=tuning.preset}" MinWidth="240"
+                                      SelectionChanged="AnyChange" />
                         </StackPanel>
                     </Border>
 
-                    <!-- VRAM -->
-                    <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel Spacing="12">
-                            <TextBlock Text="{l:Str Key=tuning.vram}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="VramUnsupported" Text="{l:Str Key=tuning.vram.unsupported}"
-                                       Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
-                            <StackPanel x:Name="VramPanel" Spacing="8">
-                                <Grid x:Name="VramClockRow" ColumnSpacing="12" Visibility="Collapsed">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Slider x:Name="VramClockSlider" />
-                                    <NumberBox x:Name="VramClockBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
-                                               SpinButtonPlacementMode="Compact" />
-                                </Grid>
-                                <ComboBox x:Name="VramTimingBox" Header="{l:Str Key=tuning.vram.timing}" MinWidth="240"
-                                          Visibility="Collapsed" SelectionChanged="AnyChange" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Power -->
-                    <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel Spacing="12">
-                            <TextBlock Text="{l:Str Key=tuning.power}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="PowerUnsupported" Text="{l:Str Key=tuning.power.unsupported}"
-                                       Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
-                            <Grid x:Name="PowerRow" ColumnSpacing="12" Visibility="Collapsed">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Slider x:Name="PowerSlider" />
-                                <NumberBox x:Name="PowerBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
-                                           SpinButtonPlacementMode="Compact" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Fans -->
-                    <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel Spacing="12">
-                            <TextBlock Text="{l:Str Key=tuning.fans}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="FanUnsupported" Text="{l:Str Key=tuning.fans.unsupported}"
-                                       Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
-                            <StackPanel x:Name="FanPanel" Spacing="12">
-                                <ToggleSwitch x:Name="ZeroRpmSwitch" Header="{l:Str Key=tuning.zero_rpm}" Toggled="AnyChange"
-                                              OffContent="{l:Str Key=tuning.zero_rpm.off}"
-                                              OnContent="{l:Str Key=tuning.zero_rpm.on}" />
-                                <ToggleSwitch x:Name="FanCurveSwitch" Header="{l:Str Key=tuning.fan_custom}"
-                                              OffContent="{l:Str Key=tuning.fan_custom.off}"
-                                              OnContent="{l:Str Key=tuning.fan_custom.on}"
-                                              Toggled="FanCurveSwitch_Toggled" />
-                                <StackPanel x:Name="FanCurveArea" Spacing="8">
-                                    <TextBlock Text="{l:Str Key=tuning.fan_curve}" Style="{StaticResource SecondaryCaptionStyle}" />
-                                    <c:FanCurveEditor x:Name="FanGraph" Margin="0,4,0,8" />
-                                    <StackPanel x:Name="FanCurvePanel" Spacing="8" />
+                    <StackPanel x:Name="CustomPanel" Spacing="16">
+                        <!-- GPU -->
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="{l:Str Key=tuning.gpu}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock x:Name="GfxUnsupported" Text="{l:Str Key=tuning.gpu.unsupported}"
+                                           Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
+                                <StackPanel x:Name="GfxPanel" Spacing="8">
+                                    <Grid x:Name="MinClockRow" ColumnSpacing="12" Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Slider x:Name="MinClockSlider" />
+                                        <NumberBox x:Name="MinClockBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
+                                                   SpinButtonPlacementMode="Compact" />
+                                    </Grid>
+                                    <Grid x:Name="MaxClockRow" ColumnSpacing="12" Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Slider x:Name="MaxClockSlider" />
+                                        <NumberBox x:Name="MaxClockBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
+                                                   SpinButtonPlacementMode="Compact" />
+                                    </Grid>
+                                    <Grid x:Name="VoltageRow" ColumnSpacing="12" Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Slider x:Name="VoltageSlider" />
+                                        <NumberBox x:Name="VoltageBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
+                                                   SpinButtonPlacementMode="Compact" />
+                                    </Grid>
                                 </StackPanel>
                             </StackPanel>
+                        </Border>
+
+                        <!-- VRAM -->
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="{l:Str Key=tuning.vram}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock x:Name="VramUnsupported" Text="{l:Str Key=tuning.vram.unsupported}"
+                                           Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
+                                <StackPanel x:Name="VramPanel" Spacing="8">
+                                    <Grid x:Name="VramClockRow" ColumnSpacing="12" Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Slider x:Name="VramClockSlider" />
+                                        <NumberBox x:Name="VramClockBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
+                                                   SpinButtonPlacementMode="Compact" />
+                                    </Grid>
+                                    <ComboBox x:Name="VramTimingBox" Header="{l:Str Key=tuning.vram.timing}" MinWidth="240"
+                                              Visibility="Collapsed" SelectionChanged="AnyChange" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Power -->
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="{l:Str Key=tuning.power}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock x:Name="PowerUnsupported" Text="{l:Str Key=tuning.power.unsupported}"
+                                           Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
+                                <Grid x:Name="PowerRow" ColumnSpacing="12" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Slider x:Name="PowerSlider" />
+                                    <NumberBox x:Name="PowerBox" Grid.Column="1" Width="130" VerticalAlignment="Bottom"
+                                               SpinButtonPlacementMode="Compact" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Fans -->
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="{l:Str Key=tuning.fans}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock x:Name="FanUnsupported" Text="{l:Str Key=tuning.fans.unsupported}"
+                                           Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
+                                <StackPanel x:Name="FanPanel" Spacing="12">
+                                    <ToggleSwitch x:Name="ZeroRpmSwitch" Header="{l:Str Key=tuning.zero_rpm}" Toggled="AnyChange"
+                                                  OffContent="{l:Str Key=tuning.zero_rpm.off}"
+                                                  OnContent="{l:Str Key=tuning.zero_rpm.on}" />
+                                    <ToggleSwitch x:Name="FanCurveSwitch" Header="{l:Str Key=tuning.fan_custom}"
+                                                  OffContent="{l:Str Key=tuning.fan_custom.off}"
+                                                  OnContent="{l:Str Key=tuning.fan_custom.on}"
+                                                  Toggled="FanCurveSwitch_Toggled" />
+                                    <StackPanel x:Name="FanCurveArea" Spacing="8">
+                                        <TextBlock Text="{l:Str Key=tuning.fan_curve}" Style="{StaticResource SecondaryCaptionStyle}" />
+                                        <c:FanCurveEditor x:Name="FanGraph" Margin="0,4,0,8" />
+                                        <StackPanel x:Name="FanCurvePanel" Spacing="8" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Stress test -->
+                    <Border x:Name="StressCard" Style="{StaticResource CardBorderStyle}">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="{l:Str Key=stress.title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="{l:Str Key=stress.desc}" Style="{StaticResource SecondaryBodyStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <ComboBox x:Name="StressDuration" Header="{l:Str Key=stress.duration}" MinWidth="160" />
+                                <Button x:Name="StressButton" Content="{l:Str Key=stress.run}" VerticalAlignment="Bottom"
+                                        Click="Stress_Click" />
+                                <Button x:Name="StressStopButton" Content="{l:Str Key=stress.stop}" VerticalAlignment="Bottom"
+                                        Click="StressStop_Click" Visibility="Collapsed" />
+                            </StackPanel>
+                            <StackPanel x:Name="StressProgressPanel" Spacing="6" Visibility="Collapsed">
+                                <ProgressBar x:Name="StressProgress" Maximum="1" />
+                                <TextBlock x:Name="StressProgressText" Style="{StaticResource CaptionTextBlockStyle}" />
+                            </StackPanel>
+                            <InfoBar x:Name="StressResult" IsClosable="True" />
                         </StackPanel>
                     </Border>
+
+                    <!-- Startup -->
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <ToggleSwitch x:Name="ApplyOnStartupSwitch" Header="{l:Str Key=tuning.apply_on_startup}" Toggled="AnyChange" />
+                    </Border>
                 </StackPanel>
-
-                <!-- Stress test -->
-                <Border x:Name="StressCard" Style="{StaticResource CardBorderStyle}">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{l:Str Key=stress.title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock Text="{l:Str Key=stress.desc}" Style="{StaticResource SecondaryBodyStyle}" />
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <ComboBox x:Name="StressDuration" Header="{l:Str Key=stress.duration}" MinWidth="160" />
-                            <Button x:Name="StressButton" Content="{l:Str Key=stress.run}" VerticalAlignment="Bottom"
-                                    Click="Stress_Click" />
-                            <Button x:Name="StressStopButton" Content="{l:Str Key=stress.stop}" VerticalAlignment="Bottom"
-                                    Click="StressStop_Click" Visibility="Collapsed" />
-                        </StackPanel>
-                        <StackPanel x:Name="StressProgressPanel" Spacing="6" Visibility="Collapsed">
-                            <ProgressBar x:Name="StressProgress" Maximum="1" />
-                            <TextBlock x:Name="StressProgressText" Style="{StaticResource CaptionTextBlockStyle}" />
-                        </StackPanel>
-                        <InfoBar x:Name="StressResult" IsClosable="True" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Startup -->
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <ToggleSwitch x:Name="ApplyOnStartupSwitch" Header="{l:Str Key=tuning.apply_on_startup}" Toggled="AnyChange" />
-                </Border>
-            </StackPanel>
+            </c:ContentColumn>
         </ScrollViewer>
 
         <!-- Action bar -->
