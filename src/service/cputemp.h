@@ -9,6 +9,10 @@
 // (pawnio\AMDFamily17.bin) and talks to the driver through PawnIOLib.dll,
 // which comes with it.
 //
+// The same module also reads the CPU's energy counter (RAPL, MSR
+// 0xC001029B), from which readPower works out the package power, as
+// LibreHardwareMonitor does.
+//
 // Used by the elevated frame time helper (frametime.cpp): loading a module
 // needs administrator rights.
 #pragma once
@@ -24,6 +28,9 @@ public:
     bool open(const std::filesystem::path& moduleFile);
     // Tctl in °C, as AMD Software and k10temp report it.
     bool read(double& celsius);
+    // Package power in watts over the time since the previous call. The
+    // first call only starts the count and returns false.
+    bool readPower(double& watts);
     void close();
     ~CpuTemp() { close(); }
 
@@ -33,6 +40,12 @@ private:
     void* execute_ = nullptr; // pawnio_execute
     void* close_ = nullptr;   // pawnio_close
     bool reported_ = false;   // a failure is logged once, not at every retry
+
+    bool readMsr(unsigned long msr, unsigned long long& value);
+    double energyUnit_ = 0;      // joules per count of the energy counter
+    bool havePrevEnergy_ = false;
+    unsigned long prevEnergy_ = 0; // the counter is 32 bits and wraps
+    long long prevEnergyTime_ = 0; // QueryPerformanceCounter
 };
 
 } // namespace redline

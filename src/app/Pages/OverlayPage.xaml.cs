@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.System;
@@ -17,7 +18,7 @@ public sealed partial class OverlayPage : Page
     // Same names and order as the service (overlay.cpp).
     private static readonly string[] Metrics =
         ["fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan",
-         "frametime", "cpu_temp"];
+         "frametime", "cpu_temp", "cpu_power"];
 
     private static readonly string[] Positions = ["top_left", "top_center", "top_right", "bottom_left", "bottom_right"];
 
@@ -54,6 +55,9 @@ public sealed partial class OverlayPage : Page
         foreach (var l in Layouts)
             LayoutBox.Items.Add(Loc.Get($"overlay.layout.{l}"));
         LayoutBox.SelectedIndex = Math.Max(Array.IndexOf(Layouts, settings.OverlayLayout), 0);
+        ScaleSlider.Value = Math.Clamp(settings.OverlayScale, (int)ScaleSlider.Minimum, (int)ScaleSlider.Maximum);
+        OpacitySlider.Value = Math.Clamp(settings.OverlayOpacity, (int)OpacitySlider.Minimum, (int)OpacitySlider.Maximum);
+        UpdateSliderValues();
 
         var chosen = settings.OverlayMetrics.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         _checks.Clear();
@@ -331,6 +335,33 @@ public sealed partial class OverlayPage : Page
             return;
         AppSettings.Current.OverlayLayout = Layouts[LayoutBox.SelectedIndex];
         AppSettings.Save();
+    }
+
+    private void ScaleSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        UpdateSliderValues();
+        if (_loading)
+            return;
+        AppSettings.Current.OverlayScale = (int)ScaleSlider.Value;
+        AppSettings.Save();
+    }
+
+    private void OpacitySlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        UpdateSliderValues();
+        if (_loading)
+            return;
+        AppSettings.Current.OverlayOpacity = (int)OpacitySlider.Value;
+        AppSettings.Save();
+    }
+
+    private void UpdateSliderValues()
+    {
+        // The sliders' Value in XAML can raise this before the rest exists.
+        if (ScaleValue is null || OpacityValue is null)
+            return;
+        ScaleValue.Text = $"{(int)ScaleSlider.Value}%";
+        OpacityValue.Text = $"{(int)OpacitySlider.Value}%";
     }
 
     private void Metric_Changed(object sender, RoutedEventArgs e)

@@ -43,7 +43,6 @@ constexpr COLORREF kAccent = RGB(0xE5, 0x34, 0x2B);
 constexpr COLORREF kLabelColor = RGB(0xA8, 0xA8, 0xA8);
 constexpr COLORREF kValueColor = RGB(0xFF, 0xFF, 0xFF);
 constexpr COLORREF kGraphBackground = RGB(0x24, 0x24, 0x24);
-constexpr BYTE kAlpha = 215;
 
 // Sizes in DIPs, scaled to the monitor.
 constexpr int kWidth = 200;
@@ -71,7 +70,7 @@ constexpr COLORREF kRamColor = RGB(0xE8, 0x80, 0xD0);
 
 constexpr const char* kMetricNames[kOverlayMetricCount] = {
     "fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan",
-    "frametime", "cpu_temp",
+    "frametime", "cpu_temp", "cpu_power",
 };
 
 struct Row {
@@ -104,7 +103,7 @@ struct State {
     std::vector<float> graph; // latest frame times for the graph, in ms
     // Horizontal layout: the widest each metric has been, so the box only
     // grows and doesn't change size every second as the numbers change.
-    // Measured again when the metrics or the DPI change.
+    // Measured again when the metrics or the size on screen change.
     std::vector<int> itemWidths;
     uint64_t widthsFor = 0;
 
@@ -117,7 +116,8 @@ State g;
 
 ULONGLONG toU64(const FILETIME& t) { return (static_cast<ULONGLONG>(t.dwHighDateTime) << 32) | t.dwLowDateTime; }
 
-int scaled(int dips) { return MulDiv(dips, static_cast<int>(g.dpi), 96); }
+// The monitor's scaling times the overlay's own size setting.
+int scaled(int dips) { return MulDiv(dips, static_cast<int>(g.dpi) * g.config.scalePct, 96 * 100); }
 
 std::wstring lowerName(const std::wstring& path)
 {
@@ -302,6 +302,10 @@ void sample()
         double celsius = 0;
         add(OVERLAY_CPU_TEMP, cpuTempRead(celsius) ? number(celsius, 0) + L" °C" : dash);
     }
+    if (want & OVERLAY_CPU_POWER) {
+        double watts = 0;
+        add(OVERLAY_CPU_POWER, cpuPowerRead(watts) ? number(watts, 0) + L" W" : dash);
+    }
     if (want & OVERLAY_RAM) {
         MEMORYSTATUSEX mem{sizeof(mem)};
         if (GlobalMemoryStatusEx(&mem)) {
@@ -346,6 +350,7 @@ std::vector<Item> items()
         }
         case OVERLAY_CPU_USAGE:
         case OVERLAY_CPU_TEMP:
+        case OVERLAY_CPU_POWER:
             group(L"CPU", kCpuColor).parts.push_back({nullptr, row.value});
             break;
         case OVERLAY_RAM:
@@ -393,7 +398,8 @@ int itemWidth(HDC dc, HFONT labelFont, HFONT valueFont, const Item& item)
 void measureItems()
 {
     const std::vector<Item> groups = items();
-    const uint64_t key = (static_cast<uint64_t>(g.dpi) << 32) | g.config.metrics;
+    // Measured again when the size on screen or the metrics change.
+    const uint64_t key = (static_cast<uint64_t>(g.dpi * g.config.scalePct) << 32) | g.config.metrics;
     if (key != g.widthsFor || g.itemWidths.size() != groups.size()) {
         g.itemWidths.assign(groups.size(), 0);
         g.widthsFor = key;
@@ -684,13 +690,18 @@ void overlayStart(HINSTANCE instance, const OverlayText& text)
     g.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                              kClass, L"Redline overlay", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
     if (g.hwnd)
-        SetLayeredWindowAttributes(g.hwnd, 0, kAlpha, LWA_ALPHA);
+        SetLayeredWindowAttributes(g.hwnd, 0, static_cast<BYTE>(g.config.opacityPct * 255 / 100), LWA_ALPHA);
 }
 
 void overlaySetConfig(const OverlayConfig& config)
 {
     const bool changedMode = config.mode != g.config.mode;
+    const bool changedOpacity = config.opacityPct != g.config.opacityPct;
     g.config = config;
+    g.config.scalePct = std::clamp(g.config.scalePct, kOverlayScaleMin, kOverlayScaleMax);
+    g.config.opacityPct = std::clamp(g.config.opacityPct, kOverlayOpacityMin, 100);
+    if (changedOpacity && g.hwnd)
+        SetLayeredWindowAttributes(g.hwnd, 0, static_cast<BYTE>(g.config.opacityPct * 255 / 100), LWA_ALPHA);
     if (changedMode)
         g.sessionVisible.reset(); // the setting wins again once it is changed
     refresh();

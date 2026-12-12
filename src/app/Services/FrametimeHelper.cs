@@ -17,7 +17,7 @@ public static class FrametimeHelper
     private const string MapName = @"Local\RedlineFrametime";
     private const string StopName = @"Local\RedlineFrametimeStop";
     private const uint Magic = 0x54464C52; // "RLFT", same as the service
-    // Offsets in the shared memory (frametime.cpp's Shared, version 2).
+    // Offsets in the shared memory (frametime.cpp's Shared, version 2 and later).
     private const int CpuTempTickOffset = 4128;
     private const int CpuTempOffset = 4136;
     private const int SharedSize = 4144;

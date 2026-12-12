@@ -25,6 +25,26 @@
                                   SelectionChanged="PositionBox_SelectionChanged" />
                         <ComboBox x:Name="LayoutBox" Header="{l:Str Key=overlay.layout}" MinWidth="240"
                                   SelectionChanged="LayoutBox_SelectionChanged" />
+                        <Grid ColumnSpacing="12" MaxWidth="420" HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="320" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Slider x:Name="ScaleSlider" Header="{l:Str Key=overlay.size}"
+                                    Minimum="70" Maximum="160" StepFrequency="10" SmallChange="10" Value="100"
+                                    ValueChanged="ScaleSlider_ValueChanged" />
+                            <TextBlock x:Name="ScaleValue" Grid.Column="1" MinWidth="48" VerticalAlignment="Center" Margin="0,20,0,0" />
+                        </Grid>
+                        <Grid ColumnSpacing="12" MaxWidth="420" HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="320" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Slider x:Name="OpacitySlider" Header="{l:Str Key=overlay.opacity}"
+                                    Minimum="30" Maximum="100" StepFrequency="5" SmallChange="5" Value="85"
+                                    ValueChanged="OpacitySlider_ValueChanged" />
+                            <TextBlock x:Name="OpacityValue" Grid.Column="1" MinWidth="48" VerticalAlignment="Center" Margin="0,20,0,0" />
+                        </Grid>
                         <StackPanel Spacing="4">
                             <TextBlock Text="{l:Str Key=overlay.hotkey}" />
                             <StackPanel Orientation="Horizontal" Spacing="8">

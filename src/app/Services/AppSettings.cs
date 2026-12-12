@@ -28,6 +28,10 @@ public sealed class AppSettings
     [JsonPropertyName("overlay_position")] public string OverlayPosition { get; set; } = "top_left";
     // "vertical" (a list) or "horizontal" (one line across).
     [JsonPropertyName("overlay_layout")] public string OverlayLayout { get; set; } = "vertical";
+    // Size in % on top of the monitor's scaling (70 to 160), and opacity of
+    // the whole box in % (30 to 100); the service keeps both in range.
+    [JsonPropertyName("overlay_scale")] public int OverlayScale { get; set; } = 100;
+    [JsonPropertyName("overlay_opacity")] public int OverlayOpacity { get; set; } = 85;
     [JsonPropertyName("overlay_metrics")] public string OverlayMetrics { get; set; } = "fps,gpu_usage,gpu_temp,vram,cpu_usage,ram";
 
     // Win32 hotkey: always Ctrl+Alt (MOD_CONTROL | MOD_ALT) plus a

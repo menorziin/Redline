@@ -26,8 +26,9 @@ enum OverlayMetric : uint32_t {
     OVERLAY_FAN = 1u << 9,
     OVERLAY_FRAMETIME = 1u << 10, // graph, average and 1% low (frametime.h)
     OVERLAY_CPU_TEMP = 1u << 11,  // through PawnIO (cputemp.h)
+    OVERLAY_CPU_POWER = 1u << 12, // through PawnIO too
 };
-constexpr int kOverlayMetricCount = 12;
+constexpr int kOverlayMetricCount = 13;
 
 enum class OverlayCorner { TopLeft, TopRight, BottomLeft, BottomRight, TopCenter };
 
@@ -40,9 +41,15 @@ struct OverlayConfig {
     OverlayMode mode = OverlayMode::Off;
     OverlayCorner corner = OverlayCorner::TopLeft;
     bool horizontal = false; // one line across instead of a list
+    int scalePct = 100;      // size, on top of the monitor's scaling (kScaleMin to kScaleMax)
+    int opacityPct = 85;     // the whole box, text included (kOpacityMin to 100)
     uint32_t metrics = OVERLAY_FPS | OVERLAY_GPU_USAGE | OVERLAY_GPU_TEMP | OVERLAY_VRAM | OVERLAY_CPU_USAGE |
                        OVERLAY_RAM;
 };
+
+constexpr int kOverlayScaleMin = 70;
+constexpr int kOverlayScaleMax = 160;
+constexpr int kOverlayOpacityMin = 30;
 
 struct OverlayText {
     // Row labels, in OverlayMetric bit order.

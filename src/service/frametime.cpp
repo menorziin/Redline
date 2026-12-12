@@ -36,7 +36,7 @@ constexpr wchar_t kMutexName[] = L"Local\\RedlineFrametimeMonitor";
 constexpr wchar_t kSessionName[] = L"Redline Frametime";
 
 constexpr uint32_t kMagic = 0x54464C52; // "RLFT"
-constexpr uint32_t kVersion = 2; // 2: CPU temperature
+constexpr uint32_t kVersion = 3; // 2: CPU temperature, 3: CPU power
 constexpr uint32_t kRing = 1024;
 
 struct Shared {
@@ -49,6 +49,8 @@ struct Shared {
     float ms[kRing];              // ring of frame times, at count % kRing
     volatile ULONGLONG cpuTempTick; // GetTickCount64 at the latest reading
     volatile LONG cpuTemp;          // CPU temperature in hundredths of °C (cputemp.h)
+    volatile LONG cpuPower;         // CPU package power in tenths of W
+    volatile ULONGLONG cpuPowerTick; // GetTickCount64 at the latest power reading
 };
 
 // The event providers and the "a frame is being presented" events, as
@@ -329,7 +331,7 @@ int runFrametimeMonitor(const std::filesystem::path& log)
         const ULONGLONG now = GetTickCount64();
         g_shared->heartbeat = now;
 
-        if (++tick % 4 != 0) // the temperature once a second
+        if (++tick % 4 != 0) // the temperature and power once a second
             continue;
         if (!cpuOk && now >= nextCpuOpen) {
             cpuOk = cpu.open(module);
@@ -339,6 +341,11 @@ int runFrametimeMonitor(const std::filesystem::path& log)
         if (cpuOk && cpu.read(celsius)) {
             g_shared->cpuTemp = static_cast<LONG>(celsius * 100.0);
             g_shared->cpuTempTick = now;
+        }
+        double watts = 0;
+        if (cpuOk && cpu.readPower(watts)) {
+            g_shared->cpuPower = static_cast<LONG>(watts * 10.0);
+            g_shared->cpuPowerTick = now;
         }
     }
     cpu.close();
@@ -375,6 +382,20 @@ bool cpuTempRead(double& celsius)
     if (now - s->heartbeat > 3000 || now - s->cpuTempTick > 3000 || s->cpuTemp <= 0)
         return false;
     celsius = s->cpuTemp / 100.0;
+    return true;
+}
+
+bool cpuPowerRead(double& watts)
+{
+    if (!openView())
+        return false;
+    const Shared* s = g_view;
+    if (s->magic != kMagic || s->version != kVersion)
+        return false;
+    const ULONGLONG now = GetTickCount64();
+    if (now - s->heartbeat > 3000 || now - s->cpuPowerTick > 3000 || s->cpuPower <= 0)
+        return false;
+    watts = s->cpuPower / 10.0;
     return true;
 }
 

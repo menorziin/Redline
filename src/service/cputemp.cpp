@@ -24,6 +24,10 @@ using CloseFn = HRESULT(WINAPI*)(HANDLE handle);
 // Tctl, the temperature AMD's own tools show (k10temp's
 // ZEN_REPORTED_TEMP_CTRL).
 constexpr ULONG64 kTctlRegister = 0x00059800;
+// RAPL on Zen: the units (energy in bits 12:8, as 1/2^n J) and the
+// package energy counter, bits 31:0.
+constexpr unsigned long kMsrPowerUnit = 0xC0010299;
+constexpr unsigned long kMsrPackageEnergy = 0xC001029B;
 
 void plog(int32_t level, const char* fmt, unsigned long value = 0)
 {
@@ -149,6 +153,51 @@ bool CpuTemp::read(double& celsius)
     return true;
 }
 
+bool CpuTemp::readMsr(unsigned long msr, unsigned long long& value)
+{
+    if (!handle_)
+        return false;
+    const ULONG64 in = msr;
+    ULONG64 out = 0;
+    SIZE_T returned = 0;
+    const HRESULT hr =
+        reinterpret_cast<ExecuteFn>(execute_)(static_cast<HANDLE>(handle_), "ioctl_read_msr", &in, 1, &out, 1, &returned);
+    if (FAILED(hr) || returned < 1)
+        return false;
+    value = out;
+    return true;
+}
+
+bool CpuTemp::readPower(double& watts)
+{
+    if (energyUnit_ <= 0) {
+        unsigned long long units = 0;
+        if (!readMsr(kMsrPowerUnit, units))
+            return false;
+        energyUnit_ = 1.0 / static_cast<double>(1ull << ((units >> 8) & 0x1F));
+    }
+    unsigned long long raw = 0;
+    if (!readMsr(kMsrPackageEnergy, raw))
+        return false;
+    LARGE_INTEGER now{}, freq{};
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&freq);
+    const unsigned long energy = static_cast<unsigned long>(raw & 0xFFFFFFFFull);
+    const bool first = !havePrevEnergy_;
+    const unsigned long delta = energy - prevEnergy_; // wraps around like the counter
+    const double seconds = static_cast<double>(now.QuadPart - prevEnergyTime_) / static_cast<double>(freq.QuadPart);
+    havePrevEnergy_ = true;
+    prevEnergy_ = energy;
+    prevEnergyTime_ = now.QuadPart;
+    if (first || seconds < 0.2)
+        return false;
+    const double w = delta * energyUnit_ / seconds;
+    if (w <= 0 || w > 1000)
+        return false;
+    watts = w;
+    return true;
+}
+
 void CpuTemp::close()
 {
     if (handle_ && close_)
@@ -156,6 +205,8 @@ void CpuTemp::close()
     if (lib_)
         FreeLibrary(static_cast<HMODULE>(lib_));
     handle_ = lib_ = execute_ = close_ = nullptr;
+    energyUnit_ = 0;
+    havePrevEnergy_ = false;
 }
 
 } // namespace redline

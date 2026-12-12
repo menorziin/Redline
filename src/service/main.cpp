@@ -117,6 +117,7 @@ enum Str {
     S_OV_FAN,
     S_OV_FRAMETIME,
     S_OV_CPU_TEMP,
+    S_OV_CPU_POWER,
     S_COUNT,
 };
 
@@ -151,6 +152,7 @@ const wchar_t* const kEnglish[S_COUNT] = {
     L"Fan",
     L"Frame time",
     L"CPU temp",
+    L"CPU power",
 };
 
 const wchar_t* const kPortuguese[S_COUNT] = {
@@ -184,6 +186,7 @@ const wchar_t* const kPortuguese[S_COUNT] = {
     L"Ventoinha",
     L"Frametime",
     L"Temp. CPU",
+    L"Consumo CPU",
 };
 
 const wchar_t* const* g_strings = kEnglish;
@@ -321,6 +324,9 @@ void loadOverlayConfig(bool force = false)
                     : corner == "bottom_right" ? redline::OverlayCorner::BottomRight
                                                : redline::OverlayCorner::TopLeft;
     config.horizontal = readSetting(path, "overlay_layout", "vertical") == "horizontal";
+    // overlaySetConfig keeps both in range.
+    config.scalePct = std::atoi(readSetting(path, "overlay_scale", "100").c_str());
+    config.opacityPct = std::atoi(readSetting(path, "overlay_opacity", "85").c_str());
     // Missing means "never chosen" (keep the defaults); an empty list is a
     // real choice of nothing.
     const std::string metrics = readSetting(path, "overlay_metrics", "\x01");

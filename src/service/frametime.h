@@ -43,6 +43,8 @@ struct FrameStats {
 // The CPU temperature the helper read through PawnIO (cputemp.h), in °C.
 // False when the helper or PawnIO isn't running.
 bool cpuTempRead(double& celsius);
+// The CPU package power in watts, from the same helper (cputemp.h).
+bool cpuPowerRead(double& watts);
 
 // Reads the helper's latest numbers. False when the helper isn't running,
 // or the game in front hasn't presented a frame for a moment.
