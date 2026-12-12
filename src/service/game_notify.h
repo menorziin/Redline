@@ -26,4 +26,8 @@ void gameNotifyStart(HINSTANCE instance, bool (*enabled)());
 void gameNotifySetText(const GameNotifyText& text);
 void gameNotifyStop();
 
+// Puts the notice back on top if it's showing; called by the overlay when
+// it appears, so it never covers a notice already on screen.
+void gameNotifyRaise();
+
 } // namespace redline

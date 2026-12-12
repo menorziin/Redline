@@ -1,5 +1,7 @@
 #include "overlay.h"
 
+#include "game_notify.h"
+
 #include <shellscalingapi.h>
 
 #include <algorithm>
@@ -393,6 +395,10 @@ void place()
     g.placed = wanted;
     SetWindowPos(g.hwnd, HWND_TOPMOST, x, y, width, height,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW | (shown ? SWP_NOZORDER : 0));
+    // Coming up to the top can put the box over an FSR 4 notice that is
+    // already showing; the notice goes back above it.
+    if (!shown)
+        gameNotifyRaise();
 }
 
 void refresh()

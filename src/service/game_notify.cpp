@@ -377,6 +377,12 @@ void gameNotifyStart(HINSTANCE instance, bool (*enabled)())
                              WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
 }
 
+void gameNotifyRaise()
+{
+    if (g.toast && IsWindowVisible(g.toast))
+        SetWindowPos(g.toast, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
 void gameNotifyStop()
 {
     if (g.hook)
