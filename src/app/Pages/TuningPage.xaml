@@ -135,6 +135,23 @@
                                         <TextBlock Text="{l:Str Key=tuning.fan_curve}" Style="{StaticResource SecondaryCaptionStyle}" />
                                         <c:FanCurveEditor x:Name="FanGraph" Margin="0,4,0,8" />
                                         <StackPanel x:Name="FanCurvePanel" Spacing="8" />
+                                        <ToggleSwitch x:Name="FanHysteresisSwitch" Margin="0,8,0,0"
+                                                      Header="{l:Str Key=tuning.fan_hysteresis}"
+                                                      OffContent="{l:Str Key=tuning.fan_hysteresis.off}"
+                                                      OnContent="{l:Str Key=tuning.fan_hysteresis.on}"
+                                                      Toggled="FanHysteresis_Changed" />
+                                        <TextBlock Text="{l:Str Key=tuning.fan_hysteresis.desc}" Style="{StaticResource SecondaryCaptionStyle}" />
+                                        <Grid x:Name="FanHysteresisRow" ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Slider x:Name="FanHysteresisSlider" Header="{l:Str Key=tuning.fan_hysteresis.margin}"
+                                                    Minimum="2" Maximum="10" StepFrequency="1" SmallChange="1" Value="5"
+                                                    ValueChanged="FanHysteresis_Changed" />
+                                            <TextBlock x:Name="FanHysteresisValue" Grid.Column="1" MinWidth="48"
+                                                       VerticalAlignment="Center" Margin="0,20,0,0" />
+                                        </Grid>
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>

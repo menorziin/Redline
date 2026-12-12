@@ -10,6 +10,7 @@
 
 #include "adlx_session.h"
 #include "core_state.h"
+#include "fan_control.h"
 #include "log.h"
 #include "profile.h"
 #include "system_report.h"
@@ -799,6 +800,7 @@ RL_API rl_status rl_tuning_reset(int32_t gpu)
         return st;
     if (g_state->tuning == nullptr)
         return RL_E_NOT_SUPPORTED;
+    redline::fanControlForget();
     return logged(fromAdlx(g_state->tuning->ResetToFactory(g)), "tuning reset gpu=%d", gpu);
 }
 
@@ -813,6 +815,7 @@ RL_API rl_status rl_profile_apply(const wchar_t* path)
     if (st != RL_OK)
         return logged(st, "load profile");
     redline::log(RL_LOG_INFO, "applying profile");
+    redline::fanControlForget();
     return logged(redline::applyProfile(profile), "apply profile");
 }
 

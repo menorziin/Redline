@@ -280,6 +280,10 @@ public sealed partial class TuningPage : Page
         var curve = Gpu.FanCurve();
         _fanSupported = fanRanges is not null && curve is { Count: > 0 };
         Show(FanPanel, FanUnsupported, _fanSupported);
+        // While the service holds the fan (hysteresis), the driver's curve
+        // has a floor in it: show the user's own curve from the profile.
+        if (profile?.Tuning.Fan?.Curve is { } savedCurve && curve is not null && savedCurve.Count == curve.Count)
+            curve = savedCurve.Select(p => new FanCurvePoint(p.Temp, p.Speed)).ToList();
         if (_fanSupported)
             BuildFanCurve(fanRanges!.Value.Temp, fanRanges.Value.Speed, curve!);
         bool? zeroRpm = Gpu.ZeroRpm();
@@ -289,7 +293,11 @@ public sealed partial class TuningPage : Page
         // Fans stay on the driver's automatic control unless the user
         // explicitly asks for a custom curve.
         FanCurveSwitch.IsOn = profile?.Tuning.Fan?.Curve is { Count: > 0 };
+        int? hysteresis = profile?.Tuning.Fan?.Hysteresis;
+        FanHysteresisSwitch.IsOn = hysteresis is > 0;
+        FanHysteresisSlider.Value = Math.Clamp(hysteresis ?? 5, (int)FanHysteresisSlider.Minimum, (int)FanHysteresisSlider.Maximum);
         UpdateFanCurveArea();
+        UpdateFanHysteresis();
 
         // Mode: the saved profile wins, then whatever the driver reports
         // (after a reset that is the Default preset, as on the dashboard).
@@ -471,6 +479,22 @@ public sealed partial class TuningPage : Page
         UpdateDirty();
     }
 
+    private void FanHysteresis_Changed(object sender, object e)
+    {
+        UpdateFanHysteresis();
+        UpdateDirty();
+    }
+
+    private void UpdateFanHysteresis()
+    {
+        // The slider's Value in XAML can raise this before the rest exists.
+        if (FanHysteresisRow is null || FanHysteresisValue is null)
+            return;
+        FanHysteresisRow.Opacity = FanHysteresisSwitch.IsOn ? 1.0 : 0.4;
+        FanHysteresisRow.IsHitTestVisible = FanHysteresisSwitch.IsOn;
+        FanHysteresisValue.Text = $"{(int)FanHysteresisSlider.Value} °C";
+    }
+
     private void UpdateFanCurveArea()
     {
         FanCurveArea.Opacity = FanCurveSwitch.IsOn ? 1.0 : 0.4;
@@ -569,6 +593,7 @@ public sealed partial class TuningPage : Page
                 Curve = customCurve
                     ? _fanRows.Select(r => new FanPointEntry { Temp = (int)r.Temp.Value, Speed = (int)r.Speed.Value }).ToList()
                     : null,
+                Hysteresis = customCurve && FanHysteresisSwitch.IsOn ? (int)FanHysteresisSlider.Value : null,
             };
         }
         return profile;

@@ -7,7 +7,7 @@ public static class RedlineNative
 {
     private const string Dll = "redline_core.dll";
 
-    public const int ApiVersion = 11;
+    public const int ApiVersion = 12;
 
     public const int RL_OK = 0;
     public const int RL_E_NOT_INITIALIZED = -1;

@@ -22,7 +22,14 @@ struct VramSettings {
 struct FanSettings {
     std::optional<bool> zeroRpm;
     std::vector<rl_fan_point> curve;
+    // °C the GPU has to cool before the fan slows down (fan_hysteresis.h).
+    // Run by redline-service, so it only works while it is running.
+    std::optional<int32_t> hysteresisC;
 };
+
+// The hysteresis the app offers; anything else in the file is ignored.
+constexpr int32_t kFanHysteresisMin = 1;
+constexpr int32_t kFanHysteresisMax = 15;
 
 // In-memory form of profile.json. Every section is optional: only what
 // the user changed is written, and only what is present gets applied.

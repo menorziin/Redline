@@ -39,6 +39,8 @@ public sealed class FanSection
 {
     [JsonPropertyName("zero_rpm")] public bool? ZeroRpm { get; set; }
     [JsonPropertyName("curve")] public List<FanPointEntry>? Curve { get; set; }
+    // °C the GPU has to cool before the fan slows down; run by the service.
+    [JsonPropertyName("hysteresis")] public int? Hysteresis { get; set; }
 }
 
 public sealed class FanPointEntry

@@ -21,7 +21,7 @@ extern "C" {
 #define RL_API __declspec(dllimport)
 #endif
 
-#define RL_API_VERSION 11
+#define RL_API_VERSION 12
 
 typedef int32_t rl_status;
 
@@ -268,6 +268,14 @@ RL_API rl_status rl_fan_curve_set(int32_t gpu, const rl_fan_point* points, int32
 RL_API rl_status rl_fan_zero_rpm_supported(int32_t gpu, int32_t* supported);
 RL_API rl_status rl_fan_zero_rpm_get(int32_t gpu, int32_t* enabled);
 RL_API rl_status rl_fan_zero_rpm_set(int32_t gpu, int32_t enabled);
+/*
+ * Fan hysteresis (profile fan.hysteresis): the driver has none, so
+ * redline-service calls rl_fan_control_tick about once a second with the
+ * profile path, and rl_fan_control_stop before it exits to put the user's
+ * curve back. *active is 1 while the profile asks for hysteresis.
+ */
+RL_API rl_status rl_fan_control_tick(const wchar_t* profile_path, int32_t* active);
+RL_API rl_status rl_fan_control_stop(void);
 
 /* Tuning: factory state */
 RL_API rl_status rl_tuning_is_factory(int32_t gpu, int32_t* factory);

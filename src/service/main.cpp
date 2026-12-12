@@ -36,6 +36,7 @@ constexpr UINT WM_OVERLAY_HOTKEY = WM_APP + 2; // from the keyboard hook thread
 constexpr UINT_PTR kWatchTimer = 1;
 constexpr UINT_PTR kStableTimer = 2;
 constexpr UINT_PTR kSettingsTimer = 3;
+constexpr UINT_PTR kFanTimer = 4; // fan hysteresis, see rl_fan_control_tick
 constexpr int kProbeHotkey = 1; // only to see whether another program has the combination
 // Always Ctrl+Alt plus a key the user picks; Ctrl+Alt+F by default.
 constexpr UINT kHotkeyMods = MOD_CONTROL | MOD_ALT;
@@ -666,6 +667,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             watchTick();
         } else if (wp == kSettingsTimer) {
             loadOverlayConfig();
+        } else if (wp == kFanTimer) {
+            int32_t active = 0;
+            rl_fan_control_tick(g_app.profilePath.c_str(), &active);
         } else if (wp == kStableTimer) {
             KillTimer(hwnd, kStableTimer);
             std::error_code ec;
@@ -679,6 +683,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         // A normal logoff or shutdown is not a crash: clear the guard so the
         // profile is applied again at the next logon.
         if (wp) {
+            if (g_app.coreReady)
+                rl_fan_control_stop();
             std::error_code ec;
             fs::remove(g_app.pendingPath, ec);
             fs::remove(g_app.sessionPath, ec);
@@ -699,6 +705,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         fs::remove(g_app.sessionPath, ec);
         KillTimer(hwnd, kWatchTimer);
         KillTimer(hwnd, kSettingsTimer);
+        KillTimer(hwnd, kFanTimer);
         redline::hotkeyStop();
         Shell_NotifyIconW(NIM_DELETE, &g_app.icon);
         PostQuitMessage(0);
@@ -845,6 +852,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
         redline::hotkeyStart(g_app.hwnd, WM_OVERLAY_HOTKEY);
         loadOverlayConfig(true);
         SetTimer(g_app.hwnd, kSettingsTimer, 1000, nullptr);
+        SetTimer(g_app.hwnd, kFanTimer, 1000, nullptr);
     }
 
     MSG msg;
@@ -856,8 +864,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR cmdLine, int)
     redline::overlayStop();
     redline::gameNotifyStop();
     slog(RL_LOG_INFO, "service exiting");
-    if (g_app.coreReady)
+    if (g_app.coreReady) {
+        rl_fan_control_stop();
         rl_shutdown();
+    }
     if (mutex)
         CloseHandle(mutex);
     return 0;

@@ -96,6 +96,11 @@ rl_status parseProfile(const std::string& text, Profile& out)
                 for (const json& p : f["curve"])
                     fan.curve.push_back(rl_fan_point{p.at("temp").get<int32_t>(), p.at("speed").get<int32_t>()});
             }
+            if (f.contains("hysteresis") && f["hysteresis"].is_number_integer()) {
+                const int32_t h = f["hysteresis"].get<int32_t>();
+                if (h >= kFanHysteresisMin && h <= kFanHysteresisMax)
+                    fan.hysteresisC = h;
+            }
             out.fan = fan;
         }
     } catch (const json::exception&) {

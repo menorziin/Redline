@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <string>
 
+#include "fan_hysteresis.h"
 #include "profile.h"
 
 namespace {
@@ -106,6 +107,46 @@ void wrongTypesAreIgnored()
     CHECK(p.gfx && !p.gfx->maxMhz);
 }
 
+void fanHysteresisSetting()
+{
+    auto p = parse(R"({"tuning": {"fan": {"curve": [{"temp": 50, "speed": 40}], "hysteresis": 5}}})");
+    CHECK(p.fan && p.fan->hysteresisC && *p.fan->hysteresisC == 5);
+    // Out of range or the wrong type: left off.
+    auto zero = parse(R"({"tuning": {"fan": {"hysteresis": 0}}})");
+    CHECK(zero.fan && !zero.fan->hysteresisC);
+    auto big = parse(R"({"tuning": {"fan": {"hysteresis": 40}}})");
+    CHECK(big.fan && !big.fan->hysteresisC);
+    auto text = parse(R"({"tuning": {"fan": {"hysteresis": "5"}}})");
+    CHECK(text.fan && !text.fan->hysteresisC);
+}
+
+void fanHysteresisLogic()
+{
+    using redline::fanSpeedAt;
+    const std::vector<rl_fan_point> c = {{40, 30}, {55, 40}, {65, 55}, {75, 75}, {85, 100}};
+    CHECK(fanSpeedAt(c, 20) == 30);
+    CHECK(fanSpeedAt(c, 100) == 100);
+    CHECK(fanSpeedAt(c, 60) == 48);
+
+    redline::FanHysteresis h;
+    CHECK(h.update(c, 65, 5) == 0);  // first reading: the curve alone
+    CHECK(h.update(c, 64, 5) == 55); // a degree cooler: held
+    CHECK(h.update(c, 61, 5) == 55); // still within the margin
+    CHECK(h.update(c, 59, 5) == fanSpeedAt(c, 64)); // past it: comes down
+    CHECK(h.update(c, 70, 5) == 0);  // rising: the curve alone
+    // Never below the curve on the way down, and nothing to hold at the
+    // flat bottom of the curve.
+    for (int t = 70; t >= 30; --t) {
+        const int32_t f = h.update(c, t, 5);
+        CHECK(f == 0 || f >= fanSpeedAt(c, t));
+    }
+    CHECK(h.update(c, 30, 5) == 0);
+
+    const auto floored = redline::fanCurveWithFloor(c, 50);
+    CHECK(floored[0].speed_pct == 50 && floored[2].speed_pct == 55 && floored[4].speed_pct == 100);
+    CHECK(floored[1].temp_c == 55);
+}
+
 } // namespace
 
 void vram()
@@ -130,6 +171,8 @@ int main()
     fanDefaultsAreNotCustom();
     malformed();
     wrongTypesAreIgnored();
+    fanHysteresisSetting();
+    fanHysteresisLogic();
     if (g_failures)
         std::printf("%d check(s) failed\n", g_failures);
     else
