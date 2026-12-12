@@ -18,7 +18,7 @@ public sealed partial class OverlayPage : Page
     private static readonly string[] Metrics =
         ["fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan"];
 
-    private static readonly string[] Positions = ["top_left", "top_right", "bottom_left", "bottom_right"];
+    private static readonly string[] Positions = ["top_left", "top_center", "top_right", "bottom_left", "bottom_right"];
 
     private static readonly string[] Modes = ["off", "games", "always"];
 

@@ -50,14 +50,34 @@ constexpr int kFontSize = 13;
 // one metric and the next.
 constexpr int kLabelGap = 5;
 constexpr int kItemGap = 14;
+constexpr int kValueGap = 7;
+
+// Horizontal layout: metrics grouped by what they measure, each group
+// with a colored name, the way game overlays usually do it.
+constexpr COLORREF kFpsColor = RGB(0xFF, 0x6B, 0x5A);
+constexpr COLORREF kGpuColor = RGB(0x7C, 0xD9, 0x5B);
+constexpr COLORREF kCpuColor = RGB(0xF2, 0xC1, 0x4E);
+constexpr COLORREF kRamColor = RGB(0xE8, 0x80, 0xD0);
 
 constexpr const char* kMetricNames[kOverlayMetricCount] = {
     "fps", "gpu_usage", "gpu_temp", "gpu_hotspot", "gpu_power", "gpu_clock", "vram", "cpu_usage", "ram", "fan",
 };
 
 struct Row {
+    uint32_t metric;
     const wchar_t* label;
     std::wstring value;
+};
+
+// One group of the horizontal layout: "GPU 99% 78 °C 4,9 / 15,9 GB".
+struct Item {
+    const wchar_t* name;
+    COLORREF color;
+    struct Part {
+        const wchar_t* label; // only where the value alone is ambiguous
+        std::wstring value;
+    };
+    std::vector<Part> parts;
 };
 
 struct State {
@@ -226,7 +246,7 @@ void sample()
         int index = 0;
         while ((1u << index) != metric)
             ++index;
-        g.rows.push_back({g.text.labels[index], std::move(value)});
+        g.rows.push_back({metric, g.text.labels[index], std::move(value)});
     };
 
     if (want & OVERLAY_FPS) {
@@ -270,6 +290,78 @@ HFONT makeFont(int weight)
                        CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 }
 
+// The rows as groups for the horizontal layout, in a fixed order.
+std::vector<Item> items()
+{
+    std::vector<Item> out;
+    auto group = [&](const wchar_t* name, COLORREF color) -> Item& {
+        for (Item& item : out)
+            if (wcscmp(item.name, name) == 0)
+                return item;
+        out.push_back({name, color, {}});
+        return out.back();
+    };
+    for (const Row& row : g.rows) {
+        switch (row.metric) {
+        case OVERLAY_FPS:
+            group(L"FPS", kFpsColor).parts.push_back({nullptr, row.value});
+            break;
+        case OVERLAY_CPU_USAGE:
+            group(L"CPU", kCpuColor).parts.push_back({nullptr, row.value});
+            break;
+        case OVERLAY_RAM:
+            group(L"RAM", kRamColor).parts.push_back({nullptr, row.value});
+            break;
+        default:
+            // Two temperatures side by side need telling apart.
+            group(L"GPU", kGpuColor).parts.push_back({row.metric == OVERLAY_GPU_HOTSPOT ? row.label : nullptr, row.value});
+            break;
+        }
+    }
+    return out;
+}
+
+int textWidth(HDC dc, HFONT font, const wchar_t* text, int length)
+{
+    SIZE size{};
+    HGDIOBJ old = SelectObject(dc, font);
+    GetTextExtentPoint32W(dc, text, length, &size);
+    SelectObject(dc, old);
+    return size.cx;
+}
+
+int itemWidth(HDC dc, HFONT labelFont, HFONT valueFont, const Item& item)
+{
+    int width = textWidth(dc, valueFont, item.name, static_cast<int>(wcslen(item.name)));
+    for (const Item::Part& part : item.parts) {
+        width += scaled(part.label ? kValueGap : kLabelGap);
+        if (part.label)
+            width += textWidth(dc, labelFont, part.label, static_cast<int>(wcslen(part.label))) + scaled(kLabelGap);
+        width += textWidth(dc, valueFont, part.value.c_str(), static_cast<int>(part.value.size()));
+    }
+    return width;
+}
+
+// Horizontal layout: how wide each group needs to be, never less than it
+// has been since the metrics or the DPI last changed.
+void measureItems()
+{
+    const std::vector<Item> groups = items();
+    const uint64_t key = (static_cast<uint64_t>(g.dpi) << 32) | g.config.metrics;
+    if (key != g.widthsFor || g.itemWidths.size() != groups.size()) {
+        g.itemWidths.assign(groups.size(), 0);
+        g.widthsFor = key;
+    }
+    HDC dc = GetDC(nullptr);
+    HFONT labelFont = makeFont(FW_NORMAL);
+    HFONT valueFont = makeFont(FW_SEMIBOLD);
+    for (size_t i = 0; i < groups.size(); ++i)
+        g.itemWidths[i] = std::max(g.itemWidths[i], itemWidth(dc, labelFont, valueFont, groups[i]));
+    DeleteObject(labelFont);
+    DeleteObject(valueFont);
+    ReleaseDC(nullptr, dc);
+}
+
 void paint(HWND hwnd)
 {
     PAINTSTRUCT ps;
@@ -296,17 +388,31 @@ void paint(HWND hwnd)
     SetBkMode(dc, TRANSPARENT);
     int y = scaled(kAccentHeight + kPadY);
     if (g.config.horizontal) {
-        // Label then value, metric after metric, each in its own slot.
-        int x = scaled(kPadX);
-        for (size_t i = 0; i < g.rows.size() && i < g.itemWidths.size(); ++i) {
-            RECT r{x, y, x + g.itemWidths[i], y + scaled(kRowHeight)};
-            SelectObject(dc, labelFont);
-            SetTextColor(dc, kLabelColor);
-            DrawTextW(dc, g.rows[i].label, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-            SelectObject(dc, valueFont);
-            SetTextColor(dc, kValueColor);
-            DrawTextW(dc, g.rows[i].value.c_str(), -1, &r, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-            x += g.itemWidths[i] + scaled(kItemGap);
+        // Group name in its color, then the values, group after group,
+        // each in its own slot.
+        const std::vector<Item> groups = items();
+        const int top = y, bottom = y + scaled(kRowHeight);
+        int slot = scaled(kPadX);
+        for (size_t i = 0; i < groups.size() && i < g.itemWidths.size(); ++i) {
+            const Item& item = groups[i];
+            int x = slot;
+            auto draw = [&](const wchar_t* text, int length, HFONT font, COLORREF color) {
+                SelectObject(dc, font);
+                SetTextColor(dc, color);
+                RECT r{x, top, client.right, bottom};
+                DrawTextW(dc, text, length, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                x += textWidth(dc, font, text, length);
+            };
+            draw(item.name, static_cast<int>(wcslen(item.name)), valueFont, item.color);
+            for (const Item::Part& part : item.parts) {
+                x += scaled(part.label ? kValueGap : kLabelGap);
+                if (part.label) {
+                    draw(part.label, static_cast<int>(wcslen(part.label)), labelFont, kLabelColor);
+                    x += scaled(kLabelGap);
+                }
+                draw(part.value.c_str(), static_cast<int>(part.value.size()), valueFont, kValueColor);
+            }
+            slot += g.itemWidths[i] + scaled(kItemGap);
         }
     }
     for (const Row& row : g.rows) {
@@ -331,32 +437,6 @@ void paint(HWND hwnd)
     EndPaint(hwnd, &ps);
 }
 
-// Horizontal layout: how wide each metric needs to be, never less than
-// it has been since the metrics or the DPI last changed.
-void measureItems()
-{
-    const uint64_t key = (static_cast<uint64_t>(g.dpi) << 32) | g.config.metrics;
-    if (key != g.widthsFor || g.itemWidths.size() != g.rows.size()) {
-        g.itemWidths.assign(g.rows.size(), 0);
-        g.widthsFor = key;
-    }
-    HDC dc = GetDC(nullptr);
-    HFONT labelFont = makeFont(FW_NORMAL);
-    HFONT valueFont = makeFont(FW_SEMIBOLD);
-    for (size_t i = 0; i < g.rows.size(); ++i) {
-        SIZE label{}, value{};
-        HGDIOBJ old = SelectObject(dc, labelFont);
-        GetTextExtentPoint32W(dc, g.rows[i].label, static_cast<int>(wcslen(g.rows[i].label)), &label);
-        SelectObject(dc, valueFont);
-        GetTextExtentPoint32W(dc, g.rows[i].value.c_str(), static_cast<int>(g.rows[i].value.size()), &value);
-        SelectObject(dc, old);
-        g.itemWidths[i] = std::max(g.itemWidths[i], static_cast<int>(label.cx + scaled(kLabelGap) + value.cx));
-    }
-    DeleteObject(labelFont);
-    DeleteObject(valueFont);
-    ReleaseDC(nullptr, dc);
-}
-
 // Puts the box in the chosen corner of the monitor the user is looking
 // at (the one with the window in front), above everything else.
 void place()
@@ -373,16 +453,23 @@ void place()
     int height = scaled(kAccentHeight + 2 * kPadY) + scaled(kRowHeight) * static_cast<int>(g.rows.size());
     if (g.config.horizontal) {
         measureItems();
-        width = scaled(2 * kPadX) + scaled(kItemGap) * static_cast<int>(g.rows.size() > 0 ? g.rows.size() - 1 : 0);
+        const size_t groups = g.itemWidths.size();
+        width = scaled(2 * kPadX) + scaled(kItemGap) * static_cast<int>(groups > 0 ? groups - 1 : 0);
         for (int w : g.itemWidths)
             width += w;
         height = scaled(kAccentHeight + 2 * kPadY + kRowHeight);
     }
     const RECT& area = mi.rcMonitor; // games cover the taskbar
-    const bool left = g.config.corner == OverlayCorner::TopLeft || g.config.corner == OverlayCorner::BottomLeft;
-    const bool top = g.config.corner == OverlayCorner::TopLeft || g.config.corner == OverlayCorner::TopRight;
-    const int x = left ? area.left + scaled(kMargin) : area.right - width - scaled(kMargin);
-    const int y = top ? area.top + scaled(kMargin) : area.bottom - height - scaled(kMargin);
+    const OverlayCorner corner = g.config.corner;
+    const bool left = corner == OverlayCorner::TopLeft || corner == OverlayCorner::BottomLeft;
+    const bool top = corner == OverlayCorner::TopLeft || corner == OverlayCorner::TopRight || corner == OverlayCorner::TopCenter;
+    // Top center sits right at the edge, where a single line reads best.
+    const int x = corner == OverlayCorner::TopCenter ? area.left + (area.right - area.left - width) / 2
+                  : left                             ? area.left + scaled(kMargin)
+                                                     : area.right - width - scaled(kMargin);
+    const int y = corner == OverlayCorner::TopCenter ? area.top
+                  : top                              ? area.top + scaled(kMargin)
+                                                     : area.bottom - height - scaled(kMargin);
     // Moved only when something changed. Every SetWindowPos makes Windows
     // re-check the window under the mouse, which can bring a game's hidden
     // cursor back for a moment, so a box that sits still is left alone.

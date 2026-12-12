@@ -307,7 +307,8 @@ void loadOverlayConfig(bool force = false)
     else
         config.mode = redline::OverlayMode::Off;
     const std::string corner = readSetting(path, "overlay_position", "top_left");
-    config.corner = corner == "top_right"      ? redline::OverlayCorner::TopRight
+    config.corner = corner == "top_center"     ? redline::OverlayCorner::TopCenter
+                    : corner == "top_right"    ? redline::OverlayCorner::TopRight
                     : corner == "bottom_left"  ? redline::OverlayCorner::BottomLeft
                     : corner == "bottom_right" ? redline::OverlayCorner::BottomRight
                                                : redline::OverlayCorner::TopLeft;

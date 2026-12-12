@@ -155,6 +155,7 @@
   "overlay.position": "Posição",
   "overlay.position.bottom_left": "Canto inferior esquerdo",
   "overlay.position.bottom_right": "Canto inferior direito",
+  "overlay.position.top_center": "Centro superior",
   "overlay.position.top_left": "Canto superior esquerdo",
   "overlay.position.top_right": "Canto superior direito",
   "overlay.title": "Overlay",

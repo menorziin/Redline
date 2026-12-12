@@ -155,6 +155,7 @@
   "overlay.position": "Position",
   "overlay.position.bottom_left": "Bottom left",
   "overlay.position.bottom_right": "Bottom right",
+  "overlay.position.top_center": "Top center",
   "overlay.position.top_left": "Top left",
   "overlay.position.top_right": "Top right",
   "overlay.title": "Overlay",

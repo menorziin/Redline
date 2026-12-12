@@ -27,7 +27,7 @@ enum OverlayMetric : uint32_t {
 };
 constexpr int kOverlayMetricCount = 10;
 
-enum class OverlayCorner { TopLeft, TopRight, BottomLeft, BottomRight };
+enum class OverlayCorner { TopLeft, TopRight, BottomLeft, BottomRight, TopCenter };
 
 // When the overlay shows. "Games" means while a game fills the screen in
 // front (see looksLikeGame in overlay.cpp); the hotkey can still hide or
