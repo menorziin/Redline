@@ -99,6 +99,7 @@ struct State {
     DWORD sessionPid = 0;               // the process in front when it was pressed
     HWND lastFront = nullptr;
     DWORD lastFrontPid = 0;
+    bool panelInFront = false; // the quick panel has focus
     RECT placed{};                      // where the box was last put
     UINT dpi = 96;
     std::vector<Row> rows;
@@ -127,6 +128,26 @@ std::wstring lowerName(const std::wstring& path)
     for (wchar_t& c : name)
         c = static_cast<wchar_t>(towlower(c));
     return name;
+}
+
+// The quick panel (PanelWindow.xaml.cs): Redline.exe's always-on-top
+// window. The app's main window isn't always on top.
+bool isQuickPanel(HWND window, DWORD pid)
+{
+    if (!window || !(GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOPMOST))
+        return false;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process)
+        return false;
+    wchar_t path[MAX_PATH * 2] = {};
+    DWORD size = static_cast<DWORD>(std::size(path));
+    bool panel = false;
+    if (QueryFullProcessImageNameW(process, 0, path, &size)) {
+        const wchar_t* name = wcsrchr(path, L'\\');
+        panel = _wcsicmp(name ? name + 1 : path, L"Redline.exe") == 0;
+    }
+    CloseHandle(process);
+    return panel;
 }
 
 // A game, for the "Games" mode: the window in front covers its whole
@@ -180,6 +201,7 @@ bool visible()
         g.lastFront = front;
         g.lastFrontPid = 0;
         GetWindowThreadProcessId(front, &g.lastFrontPid);
+        g.panelInFront = isQuickPanel(front, g.lastFrontPid);
         // In "Games" mode the hotkey's choice is about the game it was
         // pressed in: it lasts through the Start menu, alt-tab or the quick
         // panel in between, and another game starts over.
@@ -187,6 +209,11 @@ bool visible()
             looksLikeGame(front))
             g.sessionVisible.reset();
     }
+    // The quick panel shows the same numbers, and both are always on top:
+    // the overlay steps aside while it is open, whatever the mode or the
+    // hotkey says, and comes back with the game.
+    if (g.panelInFront)
+        return false;
     // In the other modes the choice stands until pressed again, so showing
     // it from the desktop does not undo itself at the next click elsewhere.
     if (g.sessionVisible && (g.config.mode != OverlayMode::Games || g.lastFrontPid == g.sessionPid))
@@ -716,6 +743,10 @@ void overlaySetConfig(const OverlayConfig& config)
 void overlayToggle()
 {
     const bool now = visible(); // also notes the window in front
+    // With the quick panel open the overlay is away anyway, and the panel
+    // has the overlay's own settings: the hotkey waits for the game.
+    if (g.panelInFront)
+        return;
     g.sessionVisible = !now;
     g.sessionPid = g.lastFrontPid;
     rl_log_write(RL_LOG_INFO, *g.sessionVisible ? "overlay shown (hotkey)" : "overlay hidden (hotkey)");
