@@ -96,7 +96,9 @@ struct State {
     OverlayConfig config;
     OverlayText text{};
     std::optional<bool> sessionVisible; // set by the hotkey
-    HWND lastFront = nullptr;           // the hotkey choice lasts while this stays in front
+    DWORD sessionPid = 0;               // the process in front when it was pressed
+    HWND lastFront = nullptr;
+    DWORD lastFrontPid = 0;
     RECT placed{};                      // where the box was last put
     UINT dpi = 96;
     std::vector<Row> rows;
@@ -175,15 +177,19 @@ bool visible()
         return false;
     HWND front = GetForegroundWindow();
     if (front != g.lastFront) {
-        // In "Games" mode the hotkey's choice was about the game that was
-        // in front; a different window starts over. In the other modes it
-        // stands until pressed again, so showing it from the desktop does
-        // not undo itself at the next click elsewhere.
         g.lastFront = front;
-        if (g.config.mode == OverlayMode::Games)
+        g.lastFrontPid = 0;
+        GetWindowThreadProcessId(front, &g.lastFrontPid);
+        // In "Games" mode the hotkey's choice is about the game it was
+        // pressed in: it lasts through the Start menu, alt-tab or the quick
+        // panel in between, and another game starts over.
+        if (g.config.mode == OverlayMode::Games && g.sessionVisible && g.lastFrontPid != g.sessionPid &&
+            looksLikeGame(front))
             g.sessionVisible.reset();
     }
-    if (g.sessionVisible)
+    // In the other modes the choice stands until pressed again, so showing
+    // it from the desktop does not undo itself at the next click elsewhere.
+    if (g.sessionVisible && (g.config.mode != OverlayMode::Games || g.lastFrontPid == g.sessionPid))
         return *g.sessionVisible;
     switch (g.config.mode) {
     case OverlayMode::Always:
@@ -711,6 +717,7 @@ void overlayToggle()
 {
     const bool now = visible(); // also notes the window in front
     g.sessionVisible = !now;
+    g.sessionPid = g.lastFrontPid;
     rl_log_write(RL_LOG_INFO, *g.sessionVisible ? "overlay shown (hotkey)" : "overlay hidden (hotkey)");
     refresh();
 }
