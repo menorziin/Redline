@@ -53,7 +53,9 @@ public sealed partial class TuningPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         Load();
-        StressCard.Visibility = Gpu.IsStressTestSupported() ? Visibility.Visible : Visibility.Collapsed;
+        bool stress = Gpu.IsStressTestSupported();
+        StressCard.Visibility = stress ? Visibility.Visible : Visibility.Collapsed;
+        TestTab.Visibility = stress ? Visibility.Visible : Visibility.Collapsed;
         _stress ??= StressSession.Load();
         if (_stress is { Pid: 0 })
         {
@@ -309,7 +311,7 @@ public sealed partial class TuningPage : Page
         ModeRadio.SelectedIndex = presetMode ? 0 : 1;
         UpdateMode();
 
-        ApplyOnStartupSwitch.IsOn = profile?.ApplyOnStartup ?? true;
+        ApplyOnStartupBox.IsChecked = profile?.ApplyOnStartup ?? true;
     }
 
     private static void Show(FrameworkElement content, FrameworkElement unsupported, bool supported)
@@ -513,11 +515,27 @@ public sealed partial class TuningPage : Page
         PresetBox.IsEnabled = preset;
         CustomPanel.Opacity = preset ? 0.4 : 1.0;
         CustomPanel.IsHitTestVisible = !preset;
+        // The fan curve is manual tuning too, on its own tab.
+        FanCard.Opacity = preset ? 0.4 : 1.0;
+        FanCard.IsHitTestVisible = !preset;
+        FanPresetHint.Visibility = preset ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // Performance, Fan and Test: one card group shown at a time.
+    private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        // The first item's IsSelected in XAML can raise this before the pages exist.
+        if (PerformancePage is null || FanPage is null || TestPage is null)
+            return;
+        var selected = sender.SelectedItem;
+        PerformancePage.Visibility = selected == PerformanceTab ? Visibility.Visible : Visibility.Collapsed;
+        FanPage.Visibility = selected == FanTab ? Visibility.Visible : Visibility.Collapsed;
+        TestPage.Visibility = selected == TestTab ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private Profile BuildProfile()
     {
-        var profile = new Profile { Gpu = Gpu.Index, ApplyOnStartup = ApplyOnStartupSwitch.IsOn };
+        var profile = new Profile { Gpu = Gpu.Index, ApplyOnStartup = ApplyOnStartupBox.IsChecked == true };
         if (ModeRadio.SelectedIndex == 0 && PresetBox.SelectedIndex >= 0)
         {
             profile.Tuning.Preset = _availablePresets[PresetBox.SelectedIndex].Key;
