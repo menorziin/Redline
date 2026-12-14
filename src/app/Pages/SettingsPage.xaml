@@ -33,6 +33,9 @@
                     </StackPanel>
                 </Border>
 
+                <!-- The overlay's and the quick panel's shortcuts -->
+                <c:ShortcutsCard />
+
                 <!-- Service -->
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="12">

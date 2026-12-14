@@ -15,79 +15,58 @@
                     <TextBlock Text="{l:Str Key=overlay.desc}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
                 </StackPanel>
 
-                <!-- On/off and where -->
+                <!-- When, where and how it looks -->
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="12">
-                        <ComboBox x:Name="ModeBox" Header="{l:Str Key=overlay.mode}" MinWidth="240"
-                                  SelectionChanged="ModeBox_SelectionChanged" />
-                        <TextBlock x:Name="ModeHint" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
-                        <ComboBox x:Name="PositionBox" Header="{l:Str Key=overlay.position}" MinWidth="240"
-                                  SelectionChanged="PositionBox_SelectionChanged" />
-                        <ComboBox x:Name="LayoutBox" Header="{l:Str Key=overlay.layout}" MinWidth="240"
-                                  SelectionChanged="LayoutBox_SelectionChanged" />
-                        <Grid ColumnSpacing="12" MaxWidth="420" HorizontalAlignment="Left">
+                        <TextBlock Text="{l:Str Key=overlay.display}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <Grid ColumnSpacing="16" RowSpacing="12">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="320" />
-                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Slider x:Name="ScaleSlider" Header="{l:Str Key=overlay.size}"
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <ComboBox x:Name="ModeBox" Header="{l:Str Key=overlay.mode}" HorizontalAlignment="Stretch"
+                                      SelectionChanged="ModeBox_SelectionChanged" />
+                            <ComboBox x:Name="LayoutBox" Grid.Column="1" Header="{l:Str Key=overlay.layout}" HorizontalAlignment="Stretch"
+                                      SelectionChanged="LayoutBox_SelectionChanged" />
+                            <TextBlock x:Name="ModeHint" Grid.Row="1" Grid.ColumnSpan="2"
+                                       Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
+                            <ComboBox x:Name="PositionBox" Grid.Row="2" Header="{l:Str Key=overlay.position}" HorizontalAlignment="Stretch"
+                                      SelectionChanged="PositionBox_SelectionChanged" />
+                            <Slider x:Name="ScaleSlider" Grid.Row="3" Header="{l:Str Key=overlay.size}"
                                     Minimum="70" Maximum="160" StepFrequency="10" SmallChange="10" Value="100"
                                     ValueChanged="ScaleSlider_ValueChanged" />
-                            <TextBlock x:Name="ScaleValue" Grid.Column="1" MinWidth="48" VerticalAlignment="Center" Margin="0,20,0,0" />
-                        </Grid>
-                        <Grid ColumnSpacing="12" MaxWidth="420" HorizontalAlignment="Left">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="320" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Slider x:Name="OpacitySlider" Header="{l:Str Key=overlay.opacity}"
+                            <Slider x:Name="OpacitySlider" Grid.Row="3" Grid.Column="1" Header="{l:Str Key=overlay.opacity}"
                                     Minimum="30" Maximum="100" StepFrequency="5" SmallChange="5" Value="85"
                                     ValueChanged="OpacitySlider_ValueChanged" />
-                            <TextBlock x:Name="OpacityValue" Grid.Column="1" MinWidth="48" VerticalAlignment="Center" Margin="0,20,0,0" />
                         </Grid>
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{l:Str Key=overlay.hotkey}" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <!-- Always Ctrl+Alt; the user picks the key: click, then press it. Esc cancels. -->
-                                <TextBlock Text="Ctrl + Alt +" VerticalAlignment="Center" />
-                                <Button x:Name="HotkeyButton" MinWidth="120" Click="HotkeyButton_Click"
-                                        KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus" />
-                                <Button Content="{l:Str Key=overlay.hotkey.reset}" Click="HotkeyReset_Click" />
-                            </StackPanel>
-                            <TextBlock Text="{l:Str Key=overlay.hotkey.desc}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
-                            <InfoBar x:Name="HotkeyBar" IsClosable="True" />
-                        </StackPanel>
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{l:Str Key=overlay.panel_hotkey}" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Ctrl + Alt +" VerticalAlignment="Center" />
-                                <Button x:Name="PanelHotkeyButton" MinWidth="120" Click="HotkeyButton_Click"
-                                        KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus" />
-                                <Button x:Name="PanelHotkeyReset" Content="{l:Str Key=overlay.hotkey.reset}" Click="HotkeyReset_Click" />
-                            </StackPanel>
-                            <TextBlock Text="{l:Str Key=overlay.panel_hint}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
-                            <InfoBar x:Name="PanelHotkeyBar" IsClosable="True" />
-                        </StackPanel>
+                        <TextBlock Text="{l:Str Key=overlay.shortcuts_moved}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
-                <!-- What -->
+                <!-- What, in the same groups and colors as the horizontal line -->
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
                         <TextBlock Text="{l:Str Key=overlay.metrics}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <TextBlock Text="{l:Str Key=overlay.metrics.desc}" Style="{StaticResource SecondaryBodyStyle}" />
-                        <Grid x:Name="MetricsGrid" ColumnSpacing="24">
+                        <!-- Game, CPU and System on the left, GPU on the right (OverlayPage.xaml.cs). -->
+                        <Grid ColumnSpacing="24">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel x:Name="MetricsLeft" />
-                            <StackPanel x:Name="MetricsRight" Grid.Column="1" />
+                            <StackPanel x:Name="MetricsLeft" Spacing="12" />
+                            <StackPanel x:Name="MetricsRight" Grid.Column="1" Spacing="12" />
                         </Grid>
                     </StackPanel>
                 </Border>
 
-                <!-- Frame time: needs the helper, which runs as administrator -->
+                <!-- Frame time and CPU sensors: need the helper, which runs as administrator -->
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
                         <TextBlock Text="{l:Str Key=overlay.frametime}" Style="{StaticResource BodyStrongTextBlockStyle}" />

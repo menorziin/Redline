@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Redline's two shortcuts, the overlay's and the quick panel's, both
+     Ctrl+Alt plus a key the user picks (Settings › Shortcuts). -->
+<UserControl
+    x:Class="Redline.Controls.ShortcutsCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:Redline.Localization">
+
+    <Border Style="{StaticResource CardBorderStyle}">
+        <StackPanel Spacing="12">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{l:Str Key=settings.shortcuts}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock Text="{l:Str Key=overlay.hotkey.desc}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="{l:Str Key=overlay.hotkey}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <!-- Always Ctrl+Alt; the user picks the key: click, then press it. Esc cancels. -->
+                    <TextBlock Text="Ctrl + Alt +" VerticalAlignment="Center" />
+                    <Button x:Name="HotkeyButton" MinWidth="120" Click="HotkeyButton_Click"
+                            KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus" />
+                    <Button Content="{l:Str Key=overlay.hotkey.reset}" Click="HotkeyReset_Click" />
+                </StackPanel>
+                <InfoBar x:Name="HotkeyBar" IsClosable="True" />
+            </StackPanel>
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="{l:Str Key=overlay.panel_hotkey}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Ctrl + Alt +" VerticalAlignment="Center" />
+                    <Button x:Name="PanelHotkeyButton" MinWidth="120" Click="HotkeyButton_Click"
+                            KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus" />
+                    <Button x:Name="PanelHotkeyReset" Content="{l:Str Key=overlay.hotkey.reset}" Click="HotkeyReset_Click" />
+                </StackPanel>
+                <TextBlock Text="{l:Str Key=overlay.panel_hint}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
+                <InfoBar x:Name="PanelHotkeyBar" IsClosable="True" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>
