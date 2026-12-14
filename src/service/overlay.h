@@ -66,6 +66,9 @@ void overlaySetConfig(const OverlayConfig& config);
 // Hotkey: hides or shows the overlay without changing the saved setting,
 // until the setting is changed (or, in "Games" mode, the window in front).
 void overlayToggle();
+// Whether the quick panel shortcut should do anything: over a game (the
+// same test as the "Games" mode), or to close the panel when it's in front.
+bool overlayPanelAllowed();
 // Where the overlay is on screen, if it is showing on that monitor, so
 // the FSR 4 notice can stay clear of it.
 bool overlayBounds(HMONITOR monitor, RECT* out);

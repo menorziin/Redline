@@ -599,6 +599,11 @@ void watchTick(bool afterResume = false)
 // opens at once from the second time on (see PanelWindow.xaml.cs).
 void togglePanel()
 {
+    // Only over a game: not on the desktop or the Start menu.
+    if (!redline::overlayPanelAllowed()) {
+        slog(RL_LOG_INFO, "panel shortcut ignored: no game in front");
+        return;
+    }
     // The panel has to come in front of the game, which Windows only lets
     // a program do when the one in front allows it.
     AllowSetForegroundWindow(ASFW_ANY);

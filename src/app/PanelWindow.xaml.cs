@@ -345,6 +345,13 @@ public sealed partial class PanelWindow : Window
 
     private void RefreshMetrics()
     {
+        // The game was closed with the panel open: nothing left to sit over.
+        if (_game != IntPtr.Zero && !IsWindow(_game))
+        {
+            Log.Info("panel: game closed, hiding");
+            HidePanel();
+            return;
+        }
         _gpuMetrics = Gpu.ReadMetrics();
         foreach (var (read, value) in _metrics)
             value.Text = read();

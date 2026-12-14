@@ -753,6 +753,14 @@ void overlayToggle()
     refresh();
 }
 
+bool overlayPanelAllowed()
+{
+    HWND front = GetForegroundWindow();
+    DWORD pid = 0;
+    GetWindowThreadProcessId(front, &pid);
+    return isQuickPanel(front, pid) || looksLikeGame(front);
+}
+
 bool overlayBounds(HMONITOR monitor, RECT* out)
 {
     if (!g.hwnd || !out || !IsWindowVisible(g.hwnd))
