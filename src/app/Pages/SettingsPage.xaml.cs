@@ -69,7 +69,7 @@ public sealed partial class SettingsPage : Page
         InstallUpdateButton.Content = Loc.Get("settings.updates.install");
         InstallUpdateButton.Visibility = Visibility.Visible;
         InstallUpdateButton.IsEnabled = true;
-        UpdateNotes.Text = Updater.PlainNotes(update.Notes);
+        UpdateNotes.Text = Updater.PlainNotes(Updater.NotesFor(update.Notes, Loc.Current));
         UpdateNotesScroll.Visibility = string.IsNullOrWhiteSpace(update.Notes) ? Visibility.Collapsed : Visibility.Visible;
     }
 

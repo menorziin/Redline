@@ -86,18 +86,60 @@ public static class Updater
 
     // Release notes are Markdown; the app shows them as plain text, so the
     // marks that would show up as symbols are taken out.
+    // Release notes can mark their parts by language with HTML comments,
+    // which GitHub doesn't show: a line "<!-- en -->", "<!-- pt-BR -->" or
+    // "<!-- all -->" starts a part. Only the parts in the app's language
+    // (by its first two letters) and the shared ones are kept; notes with
+    // no marks are shown whole.
+    public static string NotesFor(string markdown, string language)
+    {
+        var lines = markdown.Replace("\r\n", "\n").Split('\n');
+        if (!lines.Any(IsLanguageMark))
+            return markdown;
+        string want = language.Split('-')[0];
+        var kept = new List<string>();
+        bool keep = true, found = false;
+        foreach (string line in lines)
+        {
+            if (IsLanguageMark(line))
+            {
+                string tag = line.Trim()[4..^3].Trim();
+                bool mine = tag.Split('-')[0].Equals(want, StringComparison.OrdinalIgnoreCase);
+                found |= mine;
+                keep = tag == "all" || mine;
+                continue;
+            }
+            if (keep)
+                kept.Add(line);
+        }
+        // A language the notes don't have: show them all rather than half.
+        return found ? string.Join('\n', kept) : markdown;
+    }
+
+    // "<!-- en -->", "<!-- pt-BR -->" or "<!-- all -->"; other comments are
+    // left alone.
+    private static bool IsLanguageMark(string line)
+    {
+        string s = line.Trim();
+        return s.StartsWith("<!--") && s.EndsWith("-->") && s.Length > 7 &&
+               System.Text.RegularExpressions.Regex.IsMatch(s[4..^3].Trim(), "^(all|[a-z]{2}(-[A-Z]{2})?)$");
+    }
+
     public static string PlainNotes(string markdown)
     {
         var lines = markdown.Replace("\r\n", "\n").Split('\n').Select(line =>
         {
             string s = line.TrimEnd();
+            if (s.TrimStart().StartsWith("<!--") && s.EndsWith("-->"))
+                return ""; // comments, the language marks among them
             if (s.StartsWith('#'))
                 s = s.TrimStart('#').TrimStart();
             else if (s.StartsWith("- "))
                 s = "• " + s[2..];
             return s.Replace("**", "").Replace("`", "").Replace("*", "");
         });
-        return string.Join('\n', lines).Trim();
+        // Taking out the other language can leave blank lines in a row.
+        return System.Text.RegularExpressions.Regex.Replace(string.Join('\n', lines), "\n{3,}", "\n\n").Trim();
     }
 
     // Downloads, checks and starts the setup. The caller quits the app
