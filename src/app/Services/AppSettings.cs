@@ -42,6 +42,9 @@ public sealed class AppSettings
     public const int DefaultHotkeyKey = 0x46;
     [JsonPropertyName("overlay_hotkey_mods")] public int OverlayHotkeyMods { get; set; } = HotkeyMods;
     [JsonPropertyName("overlay_hotkey_key")] public int OverlayHotkeyKey { get; set; } = DefaultHotkeyKey;
+    // The quick panel's key, also with Ctrl+Alt (the service's main.cpp).
+    public const int DefaultPanelHotkeyKey = 0x52; // R
+    [JsonPropertyName("panel_hotkey_key")] public int PanelHotkeyKey { get; set; } = DefaultPanelHotkeyKey;
 
     // Updates: look for a new release when the app opens, at most once a day.
     [JsonPropertyName("update_check")] public bool UpdateCheck { get; set; } = true;

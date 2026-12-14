@@ -28,7 +28,7 @@ public sealed partial class OverlayPage : Page
 
     private readonly List<(string Name, CheckBox Box)> _checks = [];
     private bool _loading;
-    private bool _capturing;
+    private Button? _capturing; // the shortcut button waiting for a key
 
     public OverlayPage()
     {
@@ -76,9 +76,10 @@ public sealed partial class OverlayPage : Page
             // Two columns, filled top to bottom.
             (i < (Metrics.Length + 1) / 2 ? MetricsLeft : MetricsRight).Children.Add(box);
         }
-        _capturing = false;
-        UpdateHotkeyButton();
+        _capturing = null;
+        UpdateHotkeyButtons();
         HotkeyBar.IsOpen = false;
+        PanelHotkeyBar.IsOpen = false;
         UpdateFrametime();
         _loading = false;
     }
@@ -209,34 +210,46 @@ public sealed partial class OverlayPage : Page
         return typed.Any(c => !char.IsControl(c)) ? typed : null;
     }
 
-    private void UpdateHotkeyButton()
+    // Two shortcuts, both Ctrl+Alt plus a key: the overlay's and the quick
+    // panel's. The service reads both keys from the settings.
+    private bool IsPanel(object sender) => sender == PanelHotkeyButton || sender == PanelHotkeyReset;
+
+    private static int GetKey(bool panel) =>
+        panel ? AppSettings.Current.PanelHotkeyKey : AppSettings.Current.OverlayHotkeyKey;
+
+    private InfoBar BarFor(bool panel) => panel ? PanelHotkeyBar : HotkeyBar;
+
+    private void UpdateHotkeyButtons()
     {
-        HotkeyButton.Content = _capturing ? Loc.Get("overlay.hotkey.press") : KeyName(AppSettings.Current.OverlayHotkeyKey);
+        HotkeyButton.Content = _capturing == HotkeyButton ? Loc.Get("overlay.hotkey.press") : KeyName(GetKey(false));
+        PanelHotkeyButton.Content = _capturing == PanelHotkeyButton ? Loc.Get("overlay.hotkey.press") : KeyName(GetKey(true));
     }
 
     private void HotkeyButton_Click(object sender, RoutedEventArgs e)
     {
-        _capturing = true;
-        HotkeyBar.IsOpen = false;
-        UpdateHotkeyButton();
+        _capturing = (Button)sender;
+        BarFor(IsPanel(sender)).IsOpen = false;
+        UpdateHotkeyButtons();
     }
 
     private void HotkeyButton_LostFocus(object sender, RoutedEventArgs e)
     {
-        _capturing = false;
-        UpdateHotkeyButton();
+        if (ReferenceEquals(_capturing, sender))
+            _capturing = null;
+        UpdateHotkeyButtons();
     }
 
     private void HotkeyButton_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (!_capturing)
+        if (!ReferenceEquals(_capturing, sender))
             return;
         e.Handled = true;
+        bool panel = IsPanel(sender);
         var key = e.Key;
         if (key == VirtualKey.Escape)
         {
-            _capturing = false;
-            UpdateHotkeyButton();
+            _capturing = null;
+            UpdateHotkeyButtons();
             return;
         }
         // Pressing Ctrl and Alt along with the key is natural: wait for it.
@@ -246,37 +259,60 @@ public sealed partial class OverlayPage : Page
             return;
         if (!IsAllowedKey(key))
         {
-            ShowHotkeyMessage(InfoBarSeverity.Warning, Loc.Get("overlay.hotkey.invalid_key"));
+            ShowHotkeyMessage(panel, InfoBarSeverity.Warning, Loc.Get("overlay.hotkey.invalid_key"));
             return;
         }
         if (AltGrCharacter((int)key) is { } typed)
         {
-            ShowHotkeyMessage(InfoBarSeverity.Warning, Loc.Format("overlay.hotkey.altgr", KeyName((int)key), typed));
+            ShowHotkeyMessage(panel, InfoBarSeverity.Warning, Loc.Format("overlay.hotkey.altgr", KeyName((int)key), typed));
             return;
         }
-        _capturing = false;
-        SaveHotkey((int)key);
+        if ((int)key == GetKey(!panel))
+        {
+            ShowHotkeyMessage(panel, InfoBarSeverity.Warning, Loc.Format("overlay.hotkey.same", HotkeyName((int)key)));
+            return;
+        }
+        _capturing = null;
+        SaveHotkey(panel, (int)key);
     }
 
     private void HotkeyReset_Click(object sender, RoutedEventArgs e)
     {
-        _capturing = false;
-        SaveHotkey(AppSettings.DefaultHotkeyKey);
+        _capturing = null;
+        bool panel = IsPanel(sender);
+        int key = panel ? AppSettings.DefaultPanelHotkeyKey : AppSettings.DefaultHotkeyKey;
+        if (key == GetKey(!panel))
+        {
+            // The other shortcut took this one's default.
+            ShowHotkeyMessage(panel, InfoBarSeverity.Warning, Loc.Format("overlay.hotkey.same", HotkeyName(key)));
+            UpdateHotkeyButtons();
+            return;
+        }
+        SaveHotkey(panel, key);
     }
 
-    private async void SaveHotkey(int key)
+    private async void SaveHotkey(bool panel, int key)
     {
-        AppSettings.Current.OverlayHotkeyMods = AppSettings.HotkeyMods;
-        AppSettings.Current.OverlayHotkeyKey = key;
+        if (panel)
+        {
+            AppSettings.Current.PanelHotkeyKey = key;
+        }
+        else
+        {
+            AppSettings.Current.OverlayHotkeyMods = AppSettings.HotkeyMods;
+            AppSettings.Current.OverlayHotkeyKey = key;
+        }
         AppSettings.Save();
-        UpdateHotkeyButton();
-        HotkeyBar.IsOpen = false;
+        UpdateHotkeyButtons();
+        BarFor(panel).IsOpen = false;
+        if (panel)
+            return;
 
         // The service checks the settings once a second and reports whether
         // Windows accepted the combination.
         await Task.Delay(2000);
         if (ReadHotkeyStatus() is { } status && status.Mods == AppSettings.HotkeyMods && status.Key == key && !status.Ok)
-            ShowHotkeyMessage(InfoBarSeverity.Error, Loc.Format("overlay.hotkey.taken", HotkeyName(key)));
+            ShowHotkeyMessage(false, InfoBarSeverity.Error, Loc.Format("overlay.hotkey.taken", HotkeyName(key)));
     }
 
     private static (int Mods, int Key, bool Ok)? ReadHotkeyStatus()
@@ -295,11 +331,12 @@ public sealed partial class OverlayPage : Page
         }
     }
 
-    private void ShowHotkeyMessage(InfoBarSeverity severity, string message)
+    private void ShowHotkeyMessage(bool panel, InfoBarSeverity severity, string message)
     {
-        HotkeyBar.Severity = severity;
-        HotkeyBar.Message = message;
-        HotkeyBar.IsOpen = true;
+        var bar = BarFor(panel);
+        bar.Severity = severity;
+        bar.Message = message;
+        bar.IsOpen = true;
     }
 
     private void ModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

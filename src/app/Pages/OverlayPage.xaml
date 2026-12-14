@@ -55,8 +55,18 @@
                                 <Button Content="{l:Str Key=overlay.hotkey.reset}" Click="HotkeyReset_Click" />
                             </StackPanel>
                             <TextBlock Text="{l:Str Key=overlay.hotkey.desc}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
-                            <TextBlock Text="{l:Str Key=overlay.panel_hint}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
                             <InfoBar x:Name="HotkeyBar" IsClosable="True" />
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{l:Str Key=overlay.panel_hotkey}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Ctrl + Alt +" VerticalAlignment="Center" />
+                                <Button x:Name="PanelHotkeyButton" MinWidth="120" Click="HotkeyButton_Click"
+                                        KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus" />
+                                <Button x:Name="PanelHotkeyReset" Content="{l:Str Key=overlay.hotkey.reset}" Click="HotkeyReset_Click" />
+                            </StackPanel>
+                            <TextBlock Text="{l:Str Key=overlay.panel_hint}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
+                            <InfoBar x:Name="PanelHotkeyBar" IsClosable="True" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
