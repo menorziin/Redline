@@ -60,6 +60,7 @@ public sealed partial class PanelWindow : Window
         public required ToggleSwitch Toggle;
         public required TextBlock Title;
         public required TextBlock Notice;
+        public StackPanel? Panel;
         public FrameworkElement? ParamControl;
     }
 
@@ -379,6 +380,7 @@ public sealed partial class PanelWindow : Window
             };
             var row = new GraphicsRow { Item = item, Toggle = toggle, Title = title, Notice = notice };
             var panel = new StackPanel { Spacing = 2 };
+            row.Panel = panel;
             panel.Children.Add(header);
             panel.Children.Add(notice);
             if (item.Param is { } param)
@@ -432,6 +434,10 @@ public sealed partial class PanelWindow : Window
             FeatureState state = Gpu.GetFeature(row.Item.Feature);
             row.Toggle.IsEnabled = state.Supported;
             row.Toggle.IsOn = state.Enabled;
+            // Same as the Graphics page: what isn't supported isn't listed.
+            bool hidden = !state.Supported && state.Status is RL_OK or RL_E_NOT_SUPPORTED;
+            if (row.Panel is not null)
+                row.Panel.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
             row.Title.Opacity = state.Supported ? 1.0 : 0.5;
             if (row.ParamControl is null)
                 continue;

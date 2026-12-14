@@ -227,7 +227,7 @@ public sealed partial class TuningPage : Page
         _gfx = Gpu.Gfx();
         GfxFlags gfxValid = _gfx?.Valid ?? 0;
         _gfxSupported = gfxValid != 0;
-        Show(GfxPanel, GfxUnsupported, _gfxSupported);
+        Show(GfxPanel, _gfxSupported);
         if (_gfx is { } g)
         {
             // Newer GPUs (RDNA 3/4) expose offsets instead of absolute
@@ -247,7 +247,7 @@ public sealed partial class TuningPage : Page
         // own like the GPU sliders.
         _vram = Gpu.Vram();
         VramFlags vramValid = _vram?.Valid ?? 0;
-        Show(VramPanel, VramUnsupported, vramValid != 0);
+        Show(VramPanel, vramValid != 0);
         if (_vram is { } vr)
         {
             var vclock = IntRange.From(vr.MaxFreq);
@@ -273,7 +273,7 @@ public sealed partial class TuningPage : Page
         var powerRange = Gpu.PowerLimitRange();
         var power = Gpu.PowerLimit();
         _powerSupported = powerRange is not null && power is not null;
-        Show(PowerRow, PowerUnsupported, _powerSupported);
+        Show(PowerRow, _powerSupported);
         if (_powerSupported)
             SetupSlider(PowerSlider, true, powerRange!.Value, power!.Value, Loc.Get("tuning.power_limit"), "%", 0, signed: true);
 
@@ -281,7 +281,9 @@ public sealed partial class TuningPage : Page
         var fanRanges = Gpu.FanRanges();
         var curve = Gpu.FanCurve();
         _fanSupported = fanRanges is not null && curve is { Count: > 0 };
-        Show(FanPanel, FanUnsupported, _fanSupported);
+        Show(FanPanel, _fanSupported);
+        // Nothing to set on the fan: no tab for it either.
+        FanTab.Visibility = _fanSupported ? Visibility.Visible : Visibility.Collapsed;
         // While the service holds the fan (hysteresis), the driver's curve
         // has a floor in it: show the user's own curve from the profile.
         if (profile?.Tuning.Fan?.Curve is { } savedCurve && curve is not null && savedCurve.Count == curve.Count)
@@ -314,10 +316,14 @@ public sealed partial class TuningPage : Page
         ApplyOnStartupBox.IsChecked = profile?.ApplyOnStartup ?? true;
     }
 
-    private static void Show(FrameworkElement content, FrameworkElement unsupported, bool supported)
+    // What this GPU can't change isn't shown: the whole card goes, not just
+    // its controls.
+    private static void Show(FrameworkElement content, bool supported)
     {
-        content.Visibility = supported ? Visibility.Visible : Visibility.Collapsed;
-        unsupported.Visibility = supported ? Visibility.Collapsed : Visibility.Visible;
+        var visibility = supported ? Visibility.Visible : Visibility.Collapsed;
+        content.Visibility = visibility;
+        if ((content.Parent as FrameworkElement)?.Parent is Border card)
+            card.Visibility = visibility;
     }
 
     // Sliders show their current value in the header, plus the factory

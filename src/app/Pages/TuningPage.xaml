@@ -51,8 +51,6 @@
                             <Border Style="{StaticResource CardBorderStyle}">
                                 <StackPanel Spacing="12">
                                     <TextBlock Text="{l:Str Key=tuning.gpu}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock x:Name="GfxUnsupported" Text="{l:Str Key=tuning.gpu.unsupported}"
-                                               Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
                                     <StackPanel x:Name="GfxPanel" Spacing="8">
                                         <Grid x:Name="MinClockRow" ColumnSpacing="12" Visibility="Collapsed">
                                             <Grid.ColumnDefinitions>
@@ -89,8 +87,6 @@
                             <Border Style="{StaticResource CardBorderStyle}">
                                 <StackPanel Spacing="12">
                                     <TextBlock Text="{l:Str Key=tuning.vram}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock x:Name="VramUnsupported" Text="{l:Str Key=tuning.vram.unsupported}"
-                                               Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
                                     <StackPanel x:Name="VramPanel" Spacing="8">
                                         <Grid x:Name="VramClockRow" ColumnSpacing="12" Visibility="Collapsed">
                                             <Grid.ColumnDefinitions>
@@ -111,8 +107,6 @@
                             <Border Style="{StaticResource CardBorderStyle}">
                                 <StackPanel Spacing="12">
                                     <TextBlock Text="{l:Str Key=tuning.power}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock x:Name="PowerUnsupported" Text="{l:Str Key=tuning.power.unsupported}"
-                                               Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
                                     <Grid x:Name="PowerRow" ColumnSpacing="12" Visibility="Collapsed">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -134,8 +128,6 @@
                         <Border x:Name="FanCard" Style="{StaticResource CardBorderStyle}">
                             <StackPanel Spacing="12">
                                 <TextBlock Text="{l:Str Key=tuning.fans}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock x:Name="FanUnsupported" Text="{l:Str Key=tuning.fans.unsupported}"
-                                           Visibility="Collapsed" Style="{StaticResource SecondaryBodyStyle}" />
                                 <StackPanel x:Name="FanPanel" Spacing="12">
                                     <ToggleSwitch x:Name="ZeroRpmSwitch" Header="{l:Str Key=tuning.zero_rpm}" Toggled="AnyChange"
                                                   OffContent="{l:Str Key=tuning.zero_rpm.off}"

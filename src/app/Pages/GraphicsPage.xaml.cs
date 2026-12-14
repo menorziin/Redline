@@ -58,6 +58,7 @@ public sealed partial class GraphicsPage : Page
         public required ToggleSwitch Toggle;
         public required TextBlock Status;
         public required StackPanel ParamPanel;
+        public Border? Card;
         public readonly List<(ParamInfo Info, Slider Slider)> Sliders = [];
         public readonly List<(ParamInfo Info, NumberBox Box)> Boxes = [];
     }
@@ -197,11 +198,12 @@ public sealed partial class GraphicsPage : Page
         var content = new StackPanel();
         content.Children.Add(header);
         content.Children.Add(paramPanel);
-        return new Border
+        row.Card = new Border
         {
             Style = (Style)Application.Current.Resources["CardBorderStyle"],
             Child = content,
         };
+        return row.Card;
     }
 
     private void RefreshAll()
@@ -211,6 +213,12 @@ public sealed partial class GraphicsPage : Page
         {
             foreach (var row in _rows)
                 RefreshRow(row);
+            // A section whose cards are all hidden goes away with its title.
+            foreach (var section in Sections.Children.OfType<StackPanel>())
+            {
+                bool any = section.Children.OfType<Border>().Any(c => c.Visibility == Visibility.Visible);
+                section.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
         finally
         {
@@ -233,6 +241,11 @@ public sealed partial class GraphicsPage : Page
         };
         row.Status.Text = problem ?? "";
         row.Status.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
+        // What this GPU or driver doesn't have isn't shown at all; a driver
+        // error still is.
+        bool hidden = !state.Supported && state.Status is RL_OK or RL_E_NOT_SUPPORTED;
+        if (row.Card is not null)
+            row.Card.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
 
         bool showParams = state.Supported && state.Enabled && (row.Sliders.Count > 0 || row.Boxes.Count > 0);
         row.ParamPanel.Visibility = showParams ? Visibility.Visible : Visibility.Collapsed;

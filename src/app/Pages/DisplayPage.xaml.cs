@@ -27,6 +27,7 @@ public sealed partial class DisplayPage : Page
         public required DisplayToggle Toggle;
         public required ToggleSwitch Switch;
         public required TextBlock Status;
+        public Border? Card;
         public FrameworkElement? Child;
     }
 
@@ -316,7 +317,8 @@ public sealed partial class DisplayPage : Page
         content.Children.Add(TwoColumns(text, sw));
         if (child is not null)
             content.Children.Add(child);
-        return Card(content);
+        row.Card = Card(content);
+        return row.Card;
     }
 
     private ComboBox ChoiceBox(DisplayChoice choice)
@@ -380,6 +382,7 @@ public sealed partial class DisplayPage : Page
             foreach (var row in _choices)
                 RefreshChoice(row);
             RefreshColors();
+            HideEmptySections();
         }
         finally
         {
@@ -407,8 +410,31 @@ public sealed partial class DisplayPage : Page
         };
         row.Status.Text = problem ?? "";
         row.Status.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
+        // What this monitor or driver doesn't have isn't shown at all; a
+        // driver error or a hint about what to turn on first still is.
+        bool hidden = !state.Supported && !needsGpuScaling && state.Status is RL_OK or RL_E_NOT_SUPPORTED;
+        if (row.Card is not null)
+            row.Card.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
         if (row.Child is not null)
             row.Child.Visibility = state.Supported && state.Enabled ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // A section whose cards are all hidden goes away with its title.
+    private void HideEmptySections()
+    {
+        foreach (var child in Sections.Children)
+        {
+            var cards = child switch
+            {
+                StackPanel section => section.Children,
+                Expander { Content: StackPanel inner } => inner.Children,
+                _ => null,
+            };
+            if (cards is null)
+                continue;
+            bool any = cards.OfType<Border>().Any(c => c.Visibility == Visibility.Visible);
+            child.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     private void RefreshChoice(ChoiceRow row)
