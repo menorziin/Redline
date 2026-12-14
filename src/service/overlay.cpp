@@ -36,6 +36,8 @@ constexpr const wchar_t* kNotGames[] = {
     L"brave.exe",    L"vivaldi.exe",    L"vlc.exe",      L"mpc-hc64.exe",  L"mpc-be64.exe",
     L"mpv.exe",      L"potplayermini64.exe", L"wmplayer.exe", L"video.ui.exe", L"applicationframehost.exe",
     L"explorer.exe", L"redline.exe",    L"powerpnt.exe", L"discord.exe",   L"obs64.exe",
+    // Print Screen's capture layer covers the whole screen for a moment.
+    L"screenclippinghost.exe", L"snippingtool.exe",
 };
 
 constexpr COLORREF kBackground = RGB(0x14, 0x14, 0x14);
@@ -185,10 +187,18 @@ bool looksLikeGame(HWND front)
     CloseHandle(process);
     if (!named)
         return true;
-    const std::wstring name = lowerName(std::wstring(path, size));
+    const std::wstring full(path, size);
+    const std::wstring name = lowerName(full);
     for (const wchar_t* skip : kNotGames)
         if (name == skip)
             return false;
+    // Nothing under the Windows folder is a game: the Start menu, the lock
+    // screen and other parts of Windows that can cover the screen.
+    wchar_t windows[MAX_PATH] = {};
+    const UINT length = GetWindowsDirectoryW(windows, MAX_PATH);
+    if (length > 0 && length < MAX_PATH && full.size() > length && _wcsnicmp(full.c_str(), windows, length) == 0 &&
+        full[length] == L'\\')
+        return false;
     return true;
 }
 
