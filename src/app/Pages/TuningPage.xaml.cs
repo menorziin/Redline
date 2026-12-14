@@ -518,7 +518,8 @@ public sealed partial class TuningPage : Page
     private void UpdateMode()
     {
         bool preset = ModeRadio.SelectedIndex == 0;
-        PresetBox.IsEnabled = preset;
+        // The preset list only means something in preset mode.
+        PresetBox.Visibility = preset ? Visibility.Visible : Visibility.Collapsed;
         CustomPanel.Opacity = preset ? 0.4 : 1.0;
         CustomPanel.IsHitTestVisible = !preset;
         // The fan curve is manual tuning too, on its own tab.

@@ -16,7 +16,7 @@
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="12">
                         <TextBlock Text="{l:Str Key=settings.appearance}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <RadioButtons x:Name="ThemeRadio" Header="{l:Str Key=settings.theme}" MaxColumns="3"
+                        <RadioButtons x:Name="ThemeRadio" Header="{l:Str Key=settings.theme}"
                                       SelectionChanged="ThemeRadio_SelectionChanged">
                             <RadioButton Content="{l:Str Key=settings.theme.system}" />
                             <RadioButton Content="{l:Str Key=settings.theme.light}" />
@@ -63,7 +63,7 @@
                             <Button Content="{l:Str Key=settings.open_logs}" Click="OpenLogs_Click" />
                             <Button Content="{l:Str Key=settings.open_data}" Click="OpenDataFolder_Click" />
                         </StackPanel>
-                        <TextBlock x:Name="ReportStatus" Style="{StaticResource SecondaryCaptionStyle}" />
+                        <TextBlock x:Name="ReportStatus" Style="{StaticResource SecondaryCaptionStyle}" Visibility="Collapsed" />
                     </StackPanel>
                 </Border>
 

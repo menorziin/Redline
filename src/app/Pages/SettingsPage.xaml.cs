@@ -206,12 +206,14 @@ public sealed partial class SettingsPage : Page
         if (string.IsNullOrEmpty(report))
         {
             ReportStatus.Text = Loc.Get("settings.report.unavailable");
+            ReportStatus.Visibility = Visibility.Visible;
             return;
         }
         var package = new DataPackage();
         package.SetText(report);
         Clipboard.SetContent(package);
         ReportStatus.Text = Loc.Get("settings.report.copied");
+        ReportStatus.Visibility = Visibility.Visible;
     }
 
     private void OpenLogs_Click(object sender, RoutedEventArgs e)
