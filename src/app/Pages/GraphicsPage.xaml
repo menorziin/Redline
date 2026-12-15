@@ -14,25 +14,85 @@
 
         <!-- Outside the scroll area so the result of a change is visible
              wherever the user scrolled to. -->
-        <c:ContentColumn MaxContentWidth="900">
-            <InfoBar x:Name="StatusBar" IsClosable="True" Margin="32,12,32,0" />
+        <c:ContentColumn MaxContentWidth="1100">
+            <InfoBar x:Name="StatusBar" IsClosable="True" Margin="36,12,36,0" />
         </c:ContentColumn>
 
-    <ScrollViewer Grid.Row="1">
-        <!-- Centers the content and caps its width (see ContentColumn). -->
-        <c:ContentColumn MaxContentWidth="900">
-            <StackPanel Padding="32,24" Spacing="16">
-                <StackPanel Spacing="2">
-                    <TextBlock Text="{l:Str Key=graphics.title}" Style="{StaticResource TitleTextBlockStyle}" />
-                    <TextBlock Text="{l:Str Key=graphics.subtitle}"
-                               Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <ScrollViewer Grid.Row="1">
+            <!-- Centers the content and caps its width (see ContentColumn). -->
+            <c:ContentColumn MaxContentWidth="1100">
+                <StackPanel Padding="36,28" Spacing="20">
+                    <Grid x:Name="HeaderGrid" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Spacing="4" VerticalAlignment="Bottom">
+                            <TextBlock Text="{l:Str Key=graphics.title}" Style="{StaticResource PageTitleStyle}" />
+                            <TextBlock Text="{l:Str Key=graphics.subtitle}" Style="{StaticResource PageSubtitleStyle}" />
+                        </StackPanel>
+                        <!-- Per-game profiles are planned; this keeps their place. -->
+                        <Border x:Name="ScopeBar" Grid.Column="1" Style="{StaticResource SegmentBarStyle}"
+                                VerticalAlignment="Bottom" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <RadioButton Content="{l:Str Key=graphics.scope.global}" GroupName="GraphicsScope"
+                                             IsChecked="True" Style="{StaticResource SegmentButtonStyle}" />
+                                <RadioButton Content="{l:Str Key=graphics.scope.per_game}" GroupName="GraphicsScope"
+                                             IsEnabled="False" Style="{StaticResource SegmentButtonStyle}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <StackPanel x:Name="PageContent" Spacing="20" SizeChanged="Content_SizeChanged">
+                        <!-- AMD FSR 4: the toggles are added from code. -->
+                        <Border x:Name="FsrCard" Style="{StaticResource HighlightCardBorderStyle}">
+                            <Grid x:Name="FsrGrid" ColumnSpacing="20">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Border Width="52" Height="52" CornerRadius="12" VerticalAlignment="Center"
+                                        Background="{StaticResource RedlineAccentSoftBrush}">
+                                    <FontIcon Glyph="&#xE945;" FontSize="24"
+                                              Foreground="{StaticResource RedlineAccentTextBrush}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <TextBlock Text="{l:Str Key=graphics.fsr.title}" Style="{StaticResource CardTitleStyle}"
+                                                   FontSize="17" VerticalAlignment="Center" />
+                                        <Border Style="{StaticResource PillGoodBorderStyle}" Padding="8,2"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{l:Str Key=graphics.fsr.badge}" Style="{StaticResource PillTextStyle}"
+                                                       FontSize="11" Foreground="{StaticResource RedlineGoodTextBrush}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{l:Str Key=graphics.fsr.desc}" Style="{StaticResource PageSubtitleStyle}" />
+                                </StackPanel>
+                                <StackPanel x:Name="FsrRows" Grid.Column="2" Spacing="10" Width="300"
+                                            VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <!-- The other groups, two to a row; cards are placed from code
+                             so hidden ones leave no holes. -->
+                        <Grid x:Name="Groups" ColumnSpacing="16" RowSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                        </Grid>
+                    </StackPanel>
                 </StackPanel>
-
-                <!-- Filled from code: one card per feature, grouped in sections. -->
-                <StackPanel x:Name="Sections" Spacing="24" />
-            </StackPanel>
-        </c:ContentColumn>
-    </ScrollViewer>
+            </c:ContentColumn>
+        </ScrollViewer>
     </Grid>
 </Page>

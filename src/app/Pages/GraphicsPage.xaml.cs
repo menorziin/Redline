@@ -2,6 +2,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Redline.Localization;
 using Redline.Services;
@@ -18,34 +19,44 @@ public sealed partial class GraphicsPage : Page
         public bool Numeric => Unit == "FPS";
     }
 
-    private sealed record FeatureInfo(Feature Feature, string Title, string Description, params ParamInfo[] Params);
+    private sealed record FeatureInfo(Feature Feature, string Title, string Description, params ParamInfo[] Params)
+    {
+        // A caution shown under the row, such as "may need the game reopened".
+        public string? Note { get; init; }
+    }
 
-    private sealed record SectionInfo(string Title, string? Description, params FeatureInfo[] Features);
+    private sealed record GroupInfo(string Title, params FeatureInfo[] Features);
 
     private static ParamInfo P(Param param, string key, string unit) => new(param, Loc.Get(key), unit);
 
     private static FeatureInfo F(Feature feature, string key, params ParamInfo[] ps) =>
         new(feature, Loc.Get($"graphics.{key}"), Loc.Get($"graphics.{key}.desc"), ps);
 
-    private static readonly SectionInfo[] Layout =
+    // The FSR 4 card at the top.
+    private static readonly FeatureInfo[] FsrFeatures =
     [
-        new(Loc.Get("graphics.section.fsr"), null,
-            F(Feature.FsrMlUpscaling, "fsr_upscaling"),
-            F(Feature.FsrMlFrameGen, "fsr_framegen")),
+        F(Feature.FsrMlUpscaling, "fsr_upscaling"),
+        F(Feature.FsrMlFrameGen, "fsr_framegen"),
+    ];
 
-        new(Loc.Get("graphics.section.latency"), null,
+    // The cards below it, two to a row.
+    private static readonly GroupInfo[] Layout =
+    [
+        new(Loc.Get("graphics.section.latency"),
             F(Feature.AntiLag, "anti_lag"),
+            F(Feature.EnhancedSync, "enhanced_sync"),
+            F(Feature.Boost, "boost",
+                P(Param.BoostMinRes, "graphics.param.min_res", "%"))),
+
+        new(Loc.Get("graphics.section.framerate"),
+            F(Feature.Afmf, "afmf"),
+            F(Feature.Frtc, "frtc",
+                P(Param.FrtcFps, "graphics.param.target", "FPS")) with { Note = Loc.Get("graphics.frtc.note") },
             F(Feature.Chill, "chill",
                 P(Param.ChillMinFps, "graphics.param.min_fps", "FPS"),
-                P(Param.ChillMaxFps, "graphics.param.max_fps", "FPS")),
-            F(Feature.Boost, "boost",
-                P(Param.BoostMinRes, "graphics.param.min_res", "%")),
-            F(Feature.Frtc, "frtc",
-                P(Param.FrtcFps, "graphics.param.target", "FPS")),
-            F(Feature.EnhancedSync, "enhanced_sync"),
-            F(Feature.Afmf, "afmf")),
+                P(Param.ChillMaxFps, "graphics.param.max_fps", "FPS"))),
 
-        new(Loc.Get("graphics.section.image"), null,
+        new(Loc.Get("graphics.section.image"),
             F(Feature.ImageSharpening, "sharpening",
                 P(Param.Sharpness, "graphics.param.sharpness", "%")),
             F(Feature.Rsr, "rsr",
@@ -56,17 +67,36 @@ public sealed partial class GraphicsPage : Page
     {
         public required FeatureInfo Info;
         public required ToggleSwitch Toggle;
-        public required TextBlock Status;
         public required StackPanel ParamPanel;
-        public Border? Card;
+        // What is hidden when the feature isn't there or fails.
+        public required FrameworkElement Element;
+        // The hairline above the row; hidden on a card's first visible row.
+        public Border? Divider;
+        // Not RL_OK when the driver failed to answer (not "unsupported").
+        public int ErrorStatus = RL_OK;
         public readonly List<(ParamInfo Info, Slider Slider)> Sliders = [];
         public readonly List<(ParamInfo Info, NumberBox Box)> Boxes = [];
     }
 
+    private sealed class GroupCard
+    {
+        public required Border Card;
+        public readonly List<Row> Rows = [];
+    }
+
     private readonly List<Row> _rows = [];
+    private readonly List<Row> _fsrRows = [];
+    private readonly List<GroupCard> _groups = [];
+    private Border _errorCard = null!;
+    private StackPanel _errorList = null!;
     private readonly DispatcherQueueTimer _paramTimer;
     private readonly HashSet<FrameworkElement> _dirtyParams = [];
     private bool _updating;
+    private bool _singleColumn;
+    private bool _narrowFsr;
+    private bool _narrowHeader;
+
+    private static T Res<T>(string key) => (T)Application.Current.Resources[key];
 
     public GraphicsPage()
     {
@@ -83,8 +113,8 @@ public sealed partial class GraphicsPage : Page
         if (!Gpu.IsReady)
         {
             ShowStatus(InfoBarSeverity.Error, Loc.Get("common.no_gpu"), Gpu.StatusName(Gpu.InitStatus));
-            Sections.IsHitTestVisible = false;
-            Sections.Opacity = 0.4;
+            PageContent.IsHitTestVisible = false;
+            PageContent.Opacity = 0.4;
             return;
         }
         RefreshAll();
@@ -101,51 +131,53 @@ public sealed partial class GraphicsPage : Page
 
     private void Build()
     {
-        foreach (var section in Layout)
+        foreach (var info in FsrFeatures)
+            FsrRows.Children.Add(BuildFsrRow(info));
+
+        foreach (var group in Layout)
         {
-            var panel = new StackPanel { Spacing = 8 };
+            var panel = new StackPanel();
             panel.Children.Add(new TextBlock
             {
-                Text = section.Title,
-                Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
+                Text = group.Title,
+                Style = Res<Style>("SectionLabelStyle"),
+                Margin = new Thickness(0, 0, 0, 6),
             });
-            if (section.Description is { } desc)
+            var card = new GroupCard
             {
-                panel.Children.Add(new TextBlock
-                {
-                    Text = desc,
-                    Margin = new Thickness(0, 0, 0, 4),
-                    Style = (Style)Application.Current.Resources["SecondaryBodyStyle"],
-                });
+                Card = new Border { Style = Res<Style>("CardBorderStyle"), Child = panel },
+            };
+            foreach (var feature in group.Features)
+            {
+                var row = BuildRow(feature);
+                card.Rows.Add(row);
+                panel.Children.Add(row.Element);
             }
-            foreach (var feature in section.Features)
-                panel.Children.Add(BuildRow(feature));
-            Sections.Children.Add(panel);
+            _groups.Add(card);
+            Groups.Children.Add(card.Card);
         }
-    }
 
-    private Border BuildRow(FeatureInfo info)
-    {
-        var title = new TextBlock
+        // Features the driver failed on, listed together at the end.
+        _errorList = new StackPanel { Spacing = 14 };
+        var errorPanel = new StackPanel { Spacing = 10 };
+        errorPanel.Children.Add(new TextBlock
         {
-            Text = info.Title,
-            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
-        };
-        var description = new TextBlock
+            Text = Loc.Get("graphics.errors.title"),
+            Style = Res<Style>("SectionLabelStyle"),
+        });
+        errorPanel.Children.Add(_errorList);
+        _errorCard = new Border
         {
-            Text = info.Description,
-            Style = (Style)Application.Current.Resources["SecondaryCaptionStyle"],
-        };
-        var status = new TextBlock
-        {
-            Style = (Style)Application.Current.Resources["CautionCaptionStyle"],
+            Style = Res<Style>("QuietCardBorderStyle"),
+            Child = errorPanel,
             Visibility = Visibility.Collapsed,
         };
-        var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(title);
-        text.Children.Add(description);
-        text.Children.Add(status);
+        Groups.Children.Add(_errorCard);
+        LayoutCards();
+    }
 
+    private static ToggleSwitch NewToggle(string name)
+    {
         var toggle = new ToggleSwitch
         {
             OnContent = "",
@@ -153,7 +185,62 @@ public sealed partial class GraphicsPage : Page
             MinWidth = 0,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        AutomationProperties.SetName(toggle, info.Title);
+        AutomationProperties.SetName(toggle, name);
+        return toggle;
+    }
+
+    // A row of the FSR 4 card: just the name and the switch.
+    private Grid BuildFsrRow(FeatureInfo info)
+    {
+        var label = new TextBlock
+        {
+            Text = info.Title,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var toggle = NewToggle(info.Title);
+        AutomationProperties.SetHelpText(toggle, info.Description);
+
+        var grid = new Grid { ColumnSpacing = 12 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(toggle, 1);
+        grid.Children.Add(label);
+        grid.Children.Add(toggle);
+
+        var row = new Row { Info = info, Toggle = toggle, ParamPanel = new StackPanel(), Element = grid };
+        toggle.Toggled += (_, _) => OnToggled(row);
+        _rows.Add(row);
+        _fsrRows.Add(row);
+        return grid;
+    }
+
+    private Row BuildRow(FeatureInfo info)
+    {
+        var title = new TextBlock
+        {
+            Text = info.Title,
+            TextWrapping = TextWrapping.Wrap,
+            Style = Res<Style>("BodyStrongTextBlockStyle"),
+        };
+        var description = new TextBlock
+        {
+            Text = info.Description,
+            Style = Res<Style>("SecondaryCaptionStyle"),
+        };
+        var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(title);
+        text.Children.Add(description);
+        if (info.Note is { } note)
+        {
+            text.Children.Add(new TextBlock
+            {
+                Text = note,
+                Style = Res<Style>("CautionCaptionStyle"),
+            });
+        }
+
+        var toggle = NewToggle(info.Title);
 
         var header = new Grid { ColumnSpacing = 16 };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -162,9 +249,13 @@ public sealed partial class GraphicsPage : Page
         header.Children.Add(text);
         header.Children.Add(toggle);
 
-        var paramPanel = new StackPanel { Spacing = 4, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
-        var row = new Row { Info = info, Toggle = toggle, Status = status, ParamPanel = paramPanel };
-        var boxRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        var paramPanel = new StackPanel { Spacing = 4, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+        var divider = new Border { Style = Res<Style>("RowDividerStyle") };
+        var element = new StackPanel();
+        var row = new Row { Info = info, Toggle = toggle, ParamPanel = paramPanel, Element = element, Divider = divider };
+
+        // Number boxes share the row's width, so they fit a narrow card.
+        var boxGrid = new Grid { ColumnSpacing = 12 };
         foreach (var p in info.Params)
         {
             if (p.Numeric)
@@ -173,12 +264,14 @@ public sealed partial class GraphicsPage : Page
                 {
                     Header = $"{p.Label} ({p.Unit})",
                     Tag = p,
-                    MinWidth = 160,
+                    MinWidth = 0,
                     SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
                     ValidationMode = NumberBoxValidationMode.InvalidInputOverwritten,
                 };
                 box.ValueChanged += NumberBox_ValueChanged;
-                boxRow.Children.Add(box);
+                boxGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(box, boxGrid.Children.Count);
+                boxGrid.Children.Add(box);
                 row.Boxes.Add((p, box));
             }
             else
@@ -189,21 +282,18 @@ public sealed partial class GraphicsPage : Page
                 row.Sliders.Add((p, slider));
             }
         }
-        if (boxRow.Children.Count > 0)
-            paramPanel.Children.Insert(0, boxRow);
+        if (boxGrid.Children.Count > 0)
+            paramPanel.Children.Insert(0, boxGrid);
 
         toggle.Toggled += (_, _) => OnToggled(row);
         _rows.Add(row);
 
-        var content = new StackPanel();
-        content.Children.Add(header);
-        content.Children.Add(paramPanel);
-        row.Card = new Border
-        {
-            Style = (Style)Application.Current.Resources["CardBorderStyle"],
-            Child = content,
-        };
-        return row.Card;
+        var body = new StackPanel { Padding = new Thickness(0, 12, 0, 12) };
+        body.Children.Add(header);
+        body.Children.Add(paramPanel);
+        element.Children.Add(divider);
+        element.Children.Add(body);
+        return row;
     }
 
     private void RefreshAll()
@@ -213,16 +303,128 @@ public sealed partial class GraphicsPage : Page
         {
             foreach (var row in _rows)
                 RefreshRow(row);
-            // A section whose cards are all hidden goes away with its title.
-            foreach (var section in Sections.Children.OfType<StackPanel>())
-            {
-                bool any = section.Children.OfType<Border>().Any(c => c.Visibility == Visibility.Visible);
-                section.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
-            }
         }
         finally
         {
             _updating = false;
+        }
+
+        FsrCard.Visibility = _fsrRows.Any(r => r.Element.Visibility == Visibility.Visible)
+            ? Visibility.Visible : Visibility.Collapsed;
+
+        // A group with nothing left goes away; the hairline goes above
+        // every visible row but the first.
+        foreach (var group in _groups)
+        {
+            bool first = true;
+            foreach (var row in group.Rows)
+            {
+                if (row.Element.Visibility != Visibility.Visible)
+                    continue;
+                if (row.Divider is not null)
+                    row.Divider.Visibility = first ? Visibility.Collapsed : Visibility.Visible;
+                first = false;
+            }
+            group.Card.Visibility = first ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        _errorList.Children.Clear();
+        foreach (var row in _rows.Where(r => r.ErrorStatus != RL_OK))
+            _errorList.Children.Add(BuildErrorEntry(row));
+        _errorCard.Visibility = _errorList.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        LayoutCards();
+    }
+
+    private static StackPanel BuildErrorEntry(Row row)
+    {
+        var name = new TextBlock
+        {
+            Text = row.Info.Title,
+            TextWrapping = TextWrapping.Wrap,
+            Style = Res<Style>("BodyStrongTextBlockStyle"),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var pill = new Border
+        {
+            Style = Res<Style>("PillWarnBorderStyle"),
+            Padding = new Thickness(8, 2, 8, 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = Loc.Get("graphics.errors.pill"),
+                Style = Res<Style>("PillTextStyle"),
+                FontSize = 11,
+                Foreground = Res<Brush>("RedlineWarnTextBrush"),
+            },
+        };
+        var line = new Grid { ColumnSpacing = 10 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(pill, 1);
+        line.Children.Add(name);
+        line.Children.Add(pill);
+
+        var entry = new StackPanel { Spacing = 4 };
+        entry.Children.Add(line);
+        entry.Children.Add(new TextBlock
+        {
+            Text = Loc.Format("graphics.unavailable", Gpu.StatusName(row.ErrorStatus)),
+            Style = Res<Style>("SecondaryCaptionStyle"),
+        });
+        return entry;
+    }
+
+    // Places the visible cards in order, two to a row (one on a narrow
+    // window), so a hidden group leaves no hole.
+    private void LayoutCards()
+    {
+        var visible = Groups.Children.OfType<FrameworkElement>()
+            .Where(c => c.Visibility == Visibility.Visible).ToList();
+        int columns = _singleColumn ? 1 : 2;
+        int rows = Math.Max(1, (visible.Count + columns - 1) / columns);
+        Groups.RowDefinitions.Clear();
+        for (int i = 0; i < rows; i++)
+            Groups.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (int i = 0; i < visible.Count; i++)
+        {
+            Grid.SetRow(visible[i], i / columns);
+            Grid.SetColumn(visible[i], i % columns);
+            Grid.SetColumnSpan(visible[i], _singleColumn ? 2 : 1);
+        }
+    }
+
+    // On a narrow window the cards stack, the FSR switches go under the
+    // text and the Global / per-game choice goes under the title.
+    private void Content_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double width = e.NewSize.Width;
+
+        bool single = width < 600;
+        if (single != _singleColumn)
+        {
+            _singleColumn = single;
+            LayoutCards();
+        }
+
+        bool narrowFsr = width < 720;
+        if (narrowFsr != _narrowFsr)
+        {
+            _narrowFsr = narrowFsr;
+            Grid.SetRow(FsrRows, narrowFsr ? 1 : 0);
+            Grid.SetColumn(FsrRows, narrowFsr ? 0 : 2);
+            Grid.SetColumnSpan(FsrRows, narrowFsr ? 3 : 1);
+            FsrRows.Width = narrowFsr ? double.NaN : 300;
+            FsrGrid.RowSpacing = narrowFsr ? 16 : 0;
+        }
+
+        bool narrowHeader = width < 600;
+        if (narrowHeader != _narrowHeader)
+        {
+            _narrowHeader = narrowHeader;
+            Grid.SetRow(ScopeBar, narrowHeader ? 1 : 0);
+            Grid.SetColumn(ScopeBar, narrowHeader ? 0 : 1);
+            HeaderGrid.RowSpacing = narrowHeader ? 12 : 0;
         }
     }
 
@@ -232,22 +434,14 @@ public sealed partial class GraphicsPage : Page
         row.Toggle.IsEnabled = state.Supported;
         row.Toggle.IsOn = state.Enabled;
 
-        string? problem = state.Status switch
-        {
-            RL_OK when !state.Supported => Loc.Get("graphics.not_supported"),
-            RL_OK => null,
-            RL_E_NOT_SUPPORTED => Loc.Get("graphics.not_supported"),
-            _ => Loc.Format("graphics.unavailable", Gpu.StatusName(state.Status)),
-        };
-        row.Status.Text = problem ?? "";
-        row.Status.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
         // What this GPU or driver doesn't have isn't shown at all; a driver
-        // error still is.
-        bool hidden = !state.Supported && state.Status is RL_OK or RL_E_NOT_SUPPORTED;
-        if (row.Card is not null)
-            row.Card.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+        // error goes to the card at the end of the page.
+        bool error = state.Status != RL_OK && state.Status != RL_E_NOT_SUPPORTED;
+        row.ErrorStatus = error ? state.Status : RL_OK;
+        bool hidden = error || !state.Supported;
+        row.Element.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
 
-        bool showParams = state.Supported && state.Enabled && (row.Sliders.Count > 0 || row.Boxes.Count > 0);
+        bool showParams = !hidden && state.Enabled && (row.Sliders.Count > 0 || row.Boxes.Count > 0);
         row.ParamPanel.Visibility = showParams ? Visibility.Visible : Visibility.Collapsed;
         if (!showParams)
             return;
