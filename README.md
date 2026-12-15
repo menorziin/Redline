@@ -30,7 +30,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 - [x] Real frametime, 1% lows and a frametime graph in the overlay (DirectX, Vulkan and OpenGL games)
 - [x] CPU temperature through the PawnIO driver (optional; AMD Ryzen)
 - [x] Fan hysteresis, so the fan doesn't keep spinning up and down
-- [ ] In-game panel with quick settings
+- [x] In-game panel with quick settings (Ctrl+Alt+R)
 - [x] FSR 4 notice when a game that supports it starts
 - [x] Updates from inside the app (Settings › Updates)
 - [x] Performance overlay with the metrics you pick (FPS, GPU, VRAM, CPU, RAM)
