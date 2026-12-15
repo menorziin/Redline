@@ -102,6 +102,14 @@ begin
          ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM redline-service.exe /F', '', SW_HIDE,
        ewWaitUntilTerminated, ResultCode);
+  // The quick panel (Redline.exe --panel) stays running hidden for a while
+  // after it's closed, with no window Restart Manager could ask to close:
+  // end it, and only it, so a window of the app that's open still gets
+  // the usual prompt.
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+       '-NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process -Filter ''Name=''''Redline.exe'''''' | ' +
+       'Where-Object { $_.CommandLine -like ''*--panel*'' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   // The updater quits the app itself; this covers it still closing.
   if IsUpdate then
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM Redline.exe /F', '', SW_HIDE,
