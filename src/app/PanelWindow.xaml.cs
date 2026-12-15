@@ -313,16 +313,17 @@ public sealed partial class PanelWindow : Window
         // One driver read per refresh (RefreshMetrics), shared by the GPU tiles.
         string? Gpu1(Func<Metrics, string> read, MetricFlags flag) =>
             _gpuMetrics is { } m && m.Valid.HasFlag(flag) ? read(m) : null;
-        // Two readings in one tile, "64 °C · 158 W", with what is missing left out.
+        // Two readings in one tile, one per line (the tiles are narrow), with
+        // what is missing left out.
         string Pair(string? a, string? b) =>
-            a is not null && b is not null ? $"{a} · {b}" : a ?? b ?? dash;
+            a is not null && b is not null ? $"{a}\n{b}" : a ?? b ?? dash;
 
         // The helper's frame times first: with the panel in front, the
         // driver's frame rate is the panel's, not the game's.
         AddMetric(Loc.Get("overlay.metric.fps"), true, () => FrametimeHelper.Fps() is { } measured ? $"{measured:0}"
                                                          : Gpu.Fps() is { } fps ? fps.ToString() : dash);
         AddMetric(Loc.Get("panel.metric.low1"), true, () => _frameStats is { } f && f.Low1Fps > 0 ? $"{f.Low1Fps:0}" : dash);
-        AddMetric(Loc.Get("panel.metric.frametime"), true, () => _frameStats is { } f ? $"{f.AverageMs:0.0}" : dash);
+        AddMetric(Loc.Get("panel.metric.frametime"), true, () => _frameStats is { } f ? $"{f.AverageMs:0.0} ms" : dash);
         AddMetric("GPU", false, () => Pair(Gpu1(m => $"{m.TempC:0} °C", MetricFlags.Temp),
                                            Gpu1(m => $"{m.BoardPowerW:0} W", MetricFlags.Power)));
         AddMetric("Hotspot", false, () => Gpu1(m => $"{m.HotspotC:0} °C", MetricFlags.Hotspot) ?? dash);
@@ -346,7 +347,7 @@ public sealed partial class PanelWindow : Window
             Foreground = (Brush)resources["RedlineTextSecondaryBrush"],
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        var value = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        var value = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
         if (big)
         {
             value.Style = (Style)resources["MediumNumberStyle"];
@@ -639,10 +640,16 @@ public sealed partial class PanelWindow : Window
         var profile = ProfileStore.Load();
         string? selected = ProfileStore.IsCustom(profile) ? "custom" : profile?.Tuning.Preset;
         var style = (Style)Application.Current.Resources["TileRadioButtonStyle"];
+        // Rows without a lone tile at the end: 2 per row for 2 or 4 profiles,
+        // else 3, which also gives long names like "Padrão (Equilibrado)" room.
+        int perRow = entries.Count % 3 == 1 || entries.Count == 2 ? 2 : 3;
+        ProfileGrid.ColumnDefinitions.Clear();
+        for (int c = 0; c < perRow; c++)
+            ProfileGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         for (int i = 0; i < entries.Count; i++)
         {
             var (key, label) = entries[i];
-            if (i % 3 == 0)
+            if (i % perRow == 0)
                 ProfileGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var button = new RadioButton
             {
@@ -653,8 +660,8 @@ public sealed partial class PanelWindow : Window
                 IsChecked = key == selected,
             };
             button.Checked += ProfileButton_Checked;
-            Grid.SetRow(button, i / 3);
-            Grid.SetColumn(button, i % 3);
+            Grid.SetRow(button, i / perRow);
+            Grid.SetColumn(button, i % perRow);
             ProfileGrid.Children.Add(button);
         }
         ProfileStatus.Visibility = Visibility.Collapsed;

@@ -237,7 +237,7 @@
   "panel.gpu.custom": "My tuning",
   "panel.gpu.failed": "Couldn't apply the profile.",
   "panel.graphics": "Graphics",
-  "panel.metric.frametime": "Frame time (ms)",
+  "panel.metric.frametime": "Frame time",
   "panel.metric.low1": "1% low",
   "panel.open_app": "Open Redline",
   "panel.restart": "Restart the game to apply.",

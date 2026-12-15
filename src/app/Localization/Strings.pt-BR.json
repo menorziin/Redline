@@ -237,7 +237,7 @@
   "panel.gpu.custom": "Meu ajuste",
   "panel.gpu.failed": "Não foi possível aplicar o perfil.",
   "panel.graphics": "Gráficos",
-  "panel.metric.frametime": "Frametime (ms)",
+  "panel.metric.frametime": "Frametime",
   "panel.metric.low1": "1% low",
   "panel.open_app": "Abrir o Redline",
   "panel.restart": "Reinicie o jogo para aplicar.",

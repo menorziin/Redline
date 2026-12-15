@@ -126,7 +126,13 @@
                     </Grid.ColumnDefinitions>
 
                     <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel Spacing="14">
+                        <!-- The graph takes whatever height the right column leaves. -->
+                        <Grid RowSpacing="14">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -156,7 +162,7 @@
                             </Grid>
 
                             <!-- The latest frames, newest on the right: spikes are stutter. -->
-                            <Border Style="{StaticResource InsetBorderStyle}" Height="160">
+                            <Border Grid.Row="1" Style="{StaticResource InsetBorderStyle}" MinHeight="160">
                                 <Grid>
                                     <c:Sparkline x:Name="FrameGraph" Height="Auto" VerticalAlignment="Stretch" />
                                     <!-- Without the helper there is nothing to draw. -->
@@ -171,7 +177,7 @@
                                 </Grid>
                             </Border>
 
-                            <Grid ColumnSpacing="12">
+                            <Grid Grid.Row="2" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
@@ -200,7 +206,7 @@
                                                TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Grid>
-                        </StackPanel>
+                        </Grid>
                     </Border>
 
                     <StackPanel Grid.Column="1" Spacing="16">

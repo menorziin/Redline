@@ -68,7 +68,7 @@ public sealed partial class DashboardPage : Page
         GpuTitle.Text = Gpu.Name;
         var parts = new List<string>();
         if (Gpu.VramTotalMb > 0)
-            parts.Add($"{Gpu.VramTotalMb / 1024.0:0.#} GB");
+            parts.Add($"{VramGb():0} GB");
         string driver = string.IsNullOrEmpty(Gpu.SoftwareVersion) ? Gpu.DriverVersion : Gpu.SoftwareVersion;
         if (!string.IsNullOrEmpty(driver))
             parts.Add(Loc.Format("dashboard.driver", driver));
@@ -126,7 +126,7 @@ public sealed partial class DashboardPage : Page
         if (v.Valid.HasFlag(MetricFlags.Vram))
         {
             VramText.Text = Gpu.VramTotalMb > 0
-                ? $"{v.VramUsedMb / 1024.0:0.0} / {Gpu.VramTotalMb / 1024.0:0.#} GB"
+                ? $"{v.VramUsedMb / 1024.0:0.0} / {VramGb():0} GB"
                 : $"{v.VramUsedMb / 1024.0:0.0} GB";
         }
         else
@@ -363,4 +363,8 @@ public sealed partial class DashboardPage : Page
     private void OpenGraphics_Click(object sender, RoutedEventArgs e) => App.MainWindowInstance?.NavigateTo("graphics");
 
     private void OpenOverlay_Click(object sender, RoutedEventArgs e) => App.MainWindowInstance?.NavigateTo("overlay");
+
+    // The card's size in whole GB: the driver reports a little less than
+    // the 16 GB on the box (memory it keeps for itself).
+    private static double VramGb() => Math.Round(Gpu.VramTotalMb / 1024.0);
 }

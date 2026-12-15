@@ -132,31 +132,32 @@
 
                                     <Border x:Name="MemoryDivider" Style="{StaticResource RowDividerStyle}" />
 
-                                    <!-- Memory: the highest clock and the timing, side by side -->
+                                    <!-- Memory: the highest clock laid out like the GPU rows, the
+                                         timing under it -->
                                     <StackPanel x:Name="VramSection" Spacing="16">
                                         <TextBlock Text="{l:Str Key=tuning.vram}" Style="{StaticResource SectionLabelStyle}" />
-                                        <Grid x:Name="VramPanel" ColumnSpacing="16" RowSpacing="16">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
+                                        <Grid x:Name="VramPanel" RowSpacing="22">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
                                             <StackPanel x:Name="VramClockRow" Spacing="10" Visibility="Collapsed">
                                                 <Grid ColumnSpacing="8">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <StackPanel Spacing="2" VerticalAlignment="Center">
-                                                        <TextBlock x:Name="VramClockLabel" FontWeight="Medium" TextWrapping="Wrap" />
-                                                        <TextBlock x:Name="VramClockCaption" Style="{StaticResource SecondaryCaptionStyle}" />
-                                                    </StackPanel>
-                                                    <NumberBox x:Name="VramClockBox" Grid.Column="1" Width="130" SpinButtonPlacementMode="Compact"
+                                                    <TextBlock x:Name="VramClockLabel" FontWeight="Medium" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="VramClockCaption" Grid.Column="1" Style="{StaticResource SecondaryCaptionStyle}"
+                                                               VerticalAlignment="Center" />
+                                                    <NumberBox x:Name="VramClockBox" Grid.Column="2" Width="130" SpinButtonPlacementMode="Compact"
                                                                VerticalAlignment="Center" />
                                                 </Grid>
                                                 <Slider x:Name="VramClockSlider" />
                                             </StackPanel>
-                                            <ComboBox x:Name="VramTimingBox" Grid.Column="1" Header="{l:Str Key=tuning.vram.timing}"
-                                                      HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                                            <ComboBox x:Name="VramTimingBox" Grid.Row="1" Header="{l:Str Key=tuning.vram.timing}"
+                                                      MinWidth="240" HorizontalAlignment="Left"
                                                       Visibility="Collapsed" SelectionChanged="AnyChange" />
                                         </Grid>
                                     </StackPanel>

@@ -434,12 +434,9 @@ public sealed partial class TuningPage : Page
             }
             VramTimingBox.Visibility = _vramTimings.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         }
-        // Clock and timing side by side; either one alone takes the width.
-        bool vramClockShown = VramClockRow.Visibility == Visibility.Visible;
-        bool vramTimingShown = VramTimingBox.Visibility == Visibility.Visible;
-        Grid.SetColumnSpan(VramClockRow, vramTimingShown ? 1 : 2);
-        Grid.SetColumn(VramTimingBox, vramClockShown ? 1 : 0);
-        Grid.SetColumnSpan(VramTimingBox, vramClockShown ? 1 : 2);
+        // The timing goes under the clock, or takes its place when there's
+        // no clock to set.
+        Grid.SetRow(VramTimingBox, VramClockRow.Visibility == Visibility.Visible ? 1 : 0);
 
         // Power
         var powerRange = Gpu.PowerLimitRange();
