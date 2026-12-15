@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Net.Http;
 using System.Reflection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Redline.Localization;
 using Redline.Services;
@@ -17,6 +19,12 @@ public sealed partial class SettingsPage : Page
     public SettingsPage()
     {
         InitializeComponent();
+        // The switches sit next to their labels; screen readers get the
+        // label as their name.
+        AutomationProperties.SetName(LanguageBox, Loc.Get("settings.language"));
+        AutomationProperties.SetName(AutostartSwitch, Loc.Get("settings.autostart"));
+        AutomationProperties.SetName(GameNoticeSwitch, Loc.Get("settings.game_notice"));
+        AutomationProperties.SetName(AutoUpdateSwitch, Loc.Get("settings.updates.auto"));
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -59,7 +67,7 @@ public sealed partial class SettingsPage : Page
         {
             SetUpdateStatus(Updater.Checked ? Loc.Get("settings.updates.latest") : "");
             InstallUpdateButton.Visibility = Visibility.Collapsed;
-            UpdateNotesScroll.Visibility = Visibility.Collapsed;
+            UpdateNotesWell.Visibility = Visibility.Collapsed;
             return;
         }
         SetUpdateStatus(Loc.Format("settings.updates.available", update.Name));
@@ -67,7 +75,7 @@ public sealed partial class SettingsPage : Page
         InstallUpdateButton.Visibility = Visibility.Visible;
         InstallUpdateButton.IsEnabled = true;
         UpdateNotes.Text = Updater.PlainNotes(Updater.NotesFor(update.Notes, Loc.Current));
-        UpdateNotesScroll.Visibility = string.IsNullOrWhiteSpace(update.Notes) ? Visibility.Collapsed : Visibility.Visible;
+        UpdateNotesWell.Visibility = string.IsNullOrWhiteSpace(update.Notes) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
@@ -162,6 +170,9 @@ public sealed partial class SettingsPage : Page
     {
         bool running = Autostart.IsServiceRunning();
         ServiceStatus.Text = Loc.Get(running ? "settings.service.running" : "settings.service.stopped");
+        var resources = Application.Current.Resources;
+        ServicePill.Style = (Style)resources[running ? "PillGoodBorderStyle" : "PillWarnBorderStyle"];
+        ServiceStatus.Foreground = (Brush)resources[running ? "RedlineGoodTextBrush" : "RedlineWarnTextBrush"];
         StartServiceButton.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
     }
 

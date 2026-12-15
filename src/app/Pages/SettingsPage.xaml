@@ -8,16 +8,25 @@
 
     <ScrollViewer>
         <!-- Centers the content and caps its width (see ContentColumn). -->
-        <c:ContentColumn MaxContentWidth="900">
-            <StackPanel Padding="32,24" Spacing="16">
-                <TextBlock Text="{l:Str Key=settings.title}" Style="{StaticResource TitleTextBlockStyle}" />
+        <c:ContentColumn MaxContentWidth="1100">
+            <StackPanel Padding="36,28" Spacing="20">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="{l:Str Key=settings.title}" Style="{StaticResource PageTitleStyle}" />
+                    <TextBlock Text="{l:Str Key=settings.subtitle}" Style="{StaticResource PageSubtitleStyle}" />
+                </StackPanel>
 
-                <!-- Appearance -->
+                <!-- Language -->
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="{l:Str Key=settings.appearance}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <ComboBox x:Name="LanguageBox" Header="{l:Str Key=settings.language}" MinWidth="240"
-                                  SelectionChanged="LanguageBox_SelectionChanged" />
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{l:Str Key=settings.language}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="LanguageBox" Grid.Column="1" MinWidth="240"
+                                      SelectionChanged="LanguageBox_SelectionChanged" />
+                        </Grid>
                         <InfoBar x:Name="RestartBar" Severity="Informational" IsClosable="False"
                                  Message="{l:Str Key=settings.language.restart}">
                             <InfoBar.ActionButton>
@@ -32,16 +41,40 @@
 
                 <!-- Service -->
                 <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{l:Str Key=settings.service}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock Text="{l:Str Key=settings.service.desc}" Style="{StaticResource SecondaryBodyStyle}" />
-                        <ToggleSwitch x:Name="AutostartSwitch" Header="{l:Str Key=settings.autostart}" Toggled="AutostartSwitch_Toggled" />
-                        <StackPanel Spacing="2">
-                            <ToggleSwitch x:Name="GameNoticeSwitch" Header="{l:Str Key=settings.game_notice}" Toggled="GameNoticeSwitch_Toggled" />
-                            <TextBlock Text="{l:Str Key=settings.game_notice.desc}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
+                    <StackPanel>
+                        <StackPanel Spacing="4" Margin="0,0,0,8">
+                            <TextBlock Text="{l:Str Key=settings.service}" Style="{StaticResource CardTitleStyle}" />
+                            <TextBlock Text="{l:Str Key=settings.service.desc}" Style="{StaticResource SecondaryBodyStyle}" />
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock x:Name="ServiceStatus" VerticalAlignment="Center" />
+                        <Grid ColumnSpacing="16" Padding="0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{l:Str Key=settings.autostart}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <ToggleSwitch x:Name="AutostartSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
+                                          VerticalAlignment="Center" Toggled="AutostartSwitch_Toggled" />
+                        </Grid>
+                        <Border Style="{StaticResource RowDividerStyle}" />
+                        <Grid ColumnSpacing="16" Padding="0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="{l:Str Key=settings.game_notice}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                <TextBlock Text="{l:Str Key=settings.game_notice.desc}" Style="{StaticResource SecondaryCaptionStyle}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="GameNoticeSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
+                                          VerticalAlignment="Center" Toggled="GameNoticeSwitch_Toggled" />
+                        </Grid>
+                        <Border Style="{StaticResource RowDividerStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="12" Padding="0,12,0,0">
+                            <Border x:Name="ServicePill" Style="{StaticResource PillWarnBorderStyle}" VerticalAlignment="Center">
+                                <TextBlock x:Name="ServiceStatus" Style="{StaticResource PillTextStyle}"
+                                           Foreground="{StaticResource RedlineWarnTextBrush}" />
+                            </Border>
                             <Button x:Name="StartServiceButton" Content="{l:Str Key=settings.service.start}" Click="StartService_Click" />
                         </StackPanel>
                     </StackPanel>
@@ -50,8 +83,10 @@
                 <!-- Diagnostics -->
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="{l:Str Key=settings.diagnostics}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock Text="{l:Str Key=settings.diagnostics.desc}" Style="{StaticResource SecondaryBodyStyle}" />
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{l:Str Key=settings.diagnostics}" Style="{StaticResource CardTitleStyle}" />
+                            <TextBlock Text="{l:Str Key=settings.diagnostics.desc}" Style="{StaticResource SecondaryBodyStyle}" />
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button Content="{l:Str Key=settings.copy_report}" Click="CopyReport_Click" />
                             <Button Content="{l:Str Key=settings.open_logs}" Click="OpenLogs_Click" />
@@ -63,30 +98,47 @@
 
                 <!-- Updates -->
                 <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{l:Str Key=settings.updates}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" Visibility="Collapsed" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Name="CheckUpdatesButton" Content="{l:Str Key=settings.updates.check}" Click="CheckUpdates_Click" />
-                            <Button x:Name="InstallUpdateButton" Style="{StaticResource AccentButtonStyle}"
-                                    Click="InstallUpdate_Click" Visibility="Collapsed" />
+                    <StackPanel>
+                        <StackPanel Spacing="12" Margin="0,0,0,12">
+                            <TextBlock Text="{l:Str Key=settings.updates}" Style="{StaticResource CardTitleStyle}" />
+                            <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="CheckUpdatesButton" Content="{l:Str Key=settings.updates.check}" Click="CheckUpdates_Click" />
+                                <Button x:Name="InstallUpdateButton" Style="{StaticResource AccentButtonStyle}"
+                                        Click="InstallUpdate_Click" Visibility="Collapsed" />
+                            </StackPanel>
+                            <ProgressBar x:Name="UpdateProgress" Maximum="1" Visibility="Collapsed" />
+                            <!-- The new version's release notes, in a well. -->
+                            <Border x:Name="UpdateNotesWell" Style="{StaticResource InsetBorderStyle}" Padding="14,12"
+                                    Visibility="Collapsed">
+                                <ScrollViewer MaxHeight="220">
+                                    <TextBlock x:Name="UpdateNotes" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap"
+                                               IsTextSelectionEnabled="True" />
+                                </ScrollViewer>
+                            </Border>
                         </StackPanel>
-                        <ProgressBar x:Name="UpdateProgress" Maximum="1" Visibility="Collapsed" />
-                        <ScrollViewer x:Name="UpdateNotesScroll" MaxHeight="220" Visibility="Collapsed">
-                            <TextBlock x:Name="UpdateNotes" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap"
-                                       IsTextSelectionEnabled="True" />
-                        </ScrollViewer>
-                        <ToggleSwitch x:Name="AutoUpdateSwitch" Header="{l:Str Key=settings.updates.auto}" Toggled="AutoUpdateSwitch_Toggled" />
+                        <Border Style="{StaticResource RowDividerStyle}" />
+                        <Grid ColumnSpacing="16" Padding="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{l:Str Key=settings.updates.auto}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <ToggleSwitch x:Name="AutoUpdateSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
+                                          VerticalAlignment="Center" Toggled="AutoUpdateSwitch_Toggled" />
+                        </Grid>
                     </StackPanel>
                 </Border>
 
                 <!-- About -->
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="{l:Str Key=settings.about}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{l:Str Key=settings.about}" Style="{StaticResource CardTitleStyle}" />
                         <TextBlock x:Name="VersionText" />
                         <HyperlinkButton Content="github.com/menorziin/Redline" NavigateUri="https://github.com/menorziin/Redline" Padding="0" />
                         <TextBlock Text="{l:Str Key=settings.about.legal}" Style="{StaticResource SecondaryCaptionStyle}" />
+                        <TextBlock Text="{l:Str Key=settings.about.font}" Style="{StaticResource SecondaryCaptionStyle}" />
                     </StackPanel>
                 </Border>
             </StackPanel>

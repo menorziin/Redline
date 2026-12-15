@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
@@ -17,6 +18,8 @@ public sealed partial class ShortcutsCard : UserControl
     public ShortcutsCard()
     {
         InitializeComponent();
+        AutomationProperties.SetName(HotkeyButton, Loc.Get("overlay.hotkey"));
+        AutomationProperties.SetName(PanelHotkeyButton, Loc.Get("overlay.panel_hotkey"));
         Loaded += (_, _) =>
         {
             _capturing = null;

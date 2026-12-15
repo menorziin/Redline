@@ -8,33 +8,55 @@
     xmlns:l="using:Redline.Localization">
 
     <Border Style="{StaticResource CardBorderStyle}">
-        <StackPanel Spacing="12">
-            <StackPanel Spacing="4">
-                <TextBlock Text="{l:Str Key=settings.shortcuts}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                <TextBlock Text="{l:Str Key=overlay.hotkey.desc}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
+        <StackPanel>
+            <StackPanel Spacing="4" Margin="0,0,0,8">
+                <TextBlock Text="{l:Str Key=settings.shortcuts}" Style="{StaticResource CardTitleStyle}" />
+                <TextBlock Text="{l:Str Key=overlay.hotkey.desc}" Style="{StaticResource SecondaryBodyStyle}" />
             </StackPanel>
 
-            <StackPanel Spacing="4">
-                <TextBlock Text="{l:Str Key=overlay.hotkey}" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <!-- Always Ctrl+Alt; the user picks the key: click, then press it. Esc cancels. -->
-                    <TextBlock Text="Ctrl + Alt +" VerticalAlignment="Center" />
-                    <Button x:Name="HotkeyButton" MinWidth="120" Click="HotkeyButton_Click"
-                            KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus" />
-                    <Button Content="{l:Str Key=overlay.hotkey.reset}" Click="HotkeyReset_Click" />
-                </StackPanel>
+            <!-- One row per shortcut: what it does ... Ctrl + Alt + [key] [Restore].
+                 The user picks the key: click, then press it. Esc cancels. -->
+            <StackPanel Spacing="8" Padding="0,12">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{l:Str Key=overlay.hotkey}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="Ctrl + Alt +" VerticalAlignment="Center"
+                               Foreground="{StaticResource RedlineTextTertiaryBrush}" />
+                    <Button x:Name="HotkeyButton" Grid.Column="2" MinWidth="120" VerticalAlignment="Center"
+                            Click="HotkeyButton_Click" KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus" />
+                    <Button Grid.Column="3" Content="{l:Str Key=overlay.hotkey.reset}" VerticalAlignment="Center"
+                            Click="HotkeyReset_Click" />
+                </Grid>
                 <InfoBar x:Name="HotkeyBar" IsClosable="True" />
             </StackPanel>
 
-            <StackPanel Spacing="4">
-                <TextBlock Text="{l:Str Key=overlay.panel_hotkey}" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="Ctrl + Alt +" VerticalAlignment="Center" />
-                    <Button x:Name="PanelHotkeyButton" MinWidth="120" Click="HotkeyButton_Click"
-                            KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus" />
-                    <Button x:Name="PanelHotkeyReset" Content="{l:Str Key=overlay.hotkey.reset}" Click="HotkeyReset_Click" />
-                </StackPanel>
-                <TextBlock Text="{l:Str Key=overlay.panel_hint}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
+            <Border Style="{StaticResource RowDividerStyle}" />
+
+            <StackPanel Spacing="8" Padding="0,12,0,0">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="{l:Str Key=overlay.panel_hotkey}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                        <TextBlock Text="{l:Str Key=overlay.panel_hint}" Style="{StaticResource SecondaryCaptionStyle}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="Ctrl + Alt +" VerticalAlignment="Center"
+                               Foreground="{StaticResource RedlineTextTertiaryBrush}" />
+                    <Button x:Name="PanelHotkeyButton" Grid.Column="2" MinWidth="120" VerticalAlignment="Center"
+                            Click="HotkeyButton_Click" KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus" />
+                    <Button x:Name="PanelHotkeyReset" Grid.Column="3" Content="{l:Str Key=overlay.hotkey.reset}" VerticalAlignment="Center"
+                            Click="HotkeyReset_Click" />
+                </Grid>
                 <InfoBar x:Name="PanelHotkeyBar" IsClosable="True" />
             </StackPanel>
         </StackPanel>
