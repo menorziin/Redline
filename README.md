@@ -31,6 +31,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full feature map against Adrena
 - [x] CPU temperature through the PawnIO driver (optional; AMD Ryzen)
 - [x] Fan hysteresis, so the fan doesn't keep spinning up and down
 - [x] In-game panel with quick settings (Ctrl+Alt+R)
+- [ ] Record game sessions: FPS, 1% and 0.1% lows and frame times, with a summary, history and CSV export
 - [x] FSR 4 notice when a game that supports it starts
 - [x] Updates from inside the app (Settings › Updates)
 - [x] Performance overlay with the metrics you pick (FPS, GPU, VRAM, CPU, RAM)
