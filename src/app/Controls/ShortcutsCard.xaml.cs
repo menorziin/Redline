@@ -79,7 +79,8 @@ public sealed partial class ShortcutsCard : UserControl
 
     // Two shortcuts, both Ctrl+Alt plus a key: the overlay's and the quick
     // panel's. The service reads both keys from the settings.
-    private bool IsPanel(object sender) => sender == PanelHotkeyButton || sender == PanelHotkeyReset;
+    private bool IsPanel(object sender) =>
+        ReferenceEquals(sender, PanelHotkeyButton) || ReferenceEquals(sender, PanelHotkeyReset);
 
     private static int GetKey(bool panel) =>
         panel ? AppSettings.Current.PanelHotkeyKey : AppSettings.Current.OverlayHotkeyKey;

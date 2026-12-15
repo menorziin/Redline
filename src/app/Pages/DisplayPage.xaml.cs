@@ -321,8 +321,9 @@ public sealed partial class DisplayPage : Page
         content.Children.Add(TwoColumns(text, sw));
         if (child is not null)
             content.Children.Add(child);
-        row.Card = Card(content);
-        return row.Card;
+        var card = Card(content);
+        row.Card = card;
+        return card;
     }
 
     // A switch on its own line inside another card, for an option that
