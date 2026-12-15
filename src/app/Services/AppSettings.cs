@@ -7,8 +7,6 @@ namespace Redline.Services;
 // startup; the service reads the language, game notices and overlay from here too.
 public sealed class AppSettings
 {
-    // "system", "light" or "dark".
-
     // "system" or a language tag from Loc.Languages.
     [JsonPropertyName("language")] public string Language { get; set; } = "system";
 
@@ -31,6 +29,13 @@ public sealed class AppSettings
     // the whole box in % (30 to 100); the service keeps both in range.
     [JsonPropertyName("overlay_scale")] public int OverlayScale { get; set; } = 100;
     [JsonPropertyName("overlay_opacity")] public int OverlayOpacity { get; set; } = 85;
+    // Where the main window was left, in physical pixels; null until it
+    // has been closed once.
+    [JsonPropertyName("window_x")] public int? WindowX { get; set; }
+    [JsonPropertyName("window_y")] public int? WindowY { get; set; }
+    [JsonPropertyName("window_width")] public int? WindowWidth { get; set; }
+    [JsonPropertyName("window_height")] public int? WindowHeight { get; set; }
+
     [JsonPropertyName("overlay_metrics")] public string OverlayMetrics { get; set; } = "fps,gpu_usage,gpu_temp,vram,cpu_usage,ram";
 
     // Win32 hotkey: always Ctrl+Alt (MOD_CONTROL | MOD_ALT) plus a
