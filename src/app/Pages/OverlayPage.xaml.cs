@@ -37,17 +37,21 @@ public sealed partial class OverlayPage : Page
     public OverlayPage()
     {
         InitializeComponent();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ModeBar, Loc.Get("overlay.mode"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(LayoutBox, Loc.Get("overlay.layout"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PositionBox, Loc.Get("overlay.position"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ScaleSlider, Loc.Get("overlay.size"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(OpacitySlider, Loc.Get("overlay.opacity"));
     }
+
+    private RadioButton[] ModeButtons => [ModeOff, ModeGames, ModeAlways];
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         _loading = true;
         var settings = AppSettings.Current;
-        ModeBox.Items.Clear();
-        foreach (var m in Modes)
-            ModeBox.Items.Add(Loc.Get($"overlay.mode.{m}"));
         string mode = settings.OverlayMode ?? (settings.OverlayEnabled ? "games" : "off");
-        ModeBox.SelectedIndex = Math.Max(Array.IndexOf(Modes, mode), 0);
+        ModeButtons[Math.Max(Array.IndexOf(Modes, mode), 0)].IsChecked = true;
         UpdateModeHint();
 
         PositionBox.Items.Clear();
@@ -97,21 +101,48 @@ public sealed partial class OverlayPage : Page
         bool enabled = AppSettings.Current.FrametimeEnabled;
         bool running = FrametimeHelper.IsRunning();
         FrametimeButton.Content = Loc.Get(enabled ? "overlay.frametime.disable" : "overlay.frametime.enable");
-        FrametimeStatus.Text = Loc.Get(running ? "overlay.frametime.on"
-            : enabled ? "overlay.frametime.stopped"
-            : "overlay.frametime.off");
+        SetPill(FrametimePill, FrametimePillText, running, Loc.Get(running ? "overlay.frametime.on"
+            : enabled ? "overlay.frametime.not_running"
+            : "overlay.frametime.off"));
+        // On but not running needs a word on how to get it back.
+        SetNote(FrametimeStatus, enabled && !running ? Loc.Get("overlay.frametime.stopped") : null);
         UpdateCpuTemp(running);
+    }
+
+    // A green pill for what works now, an amber one for what doesn't.
+    private static void SetPill(Border pill, TextBlock text, bool good, string label)
+    {
+        var resources = Application.Current.Resources;
+        pill.Style = (Style)resources[good ? "PillGoodBorderStyle" : "PillWarnBorderStyle"];
+        text.Foreground = (Brush)resources[good ? "RedlineGoodTextBrush" : "RedlineWarnTextBrush"];
+        text.Text = label;
+    }
+
+    private static void SetNote(TextBlock note, string? text)
+    {
+        note.Text = text ?? "";
+        note.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void UpdateCpuTemp(bool helperRunning)
     {
         bool installed = FrametimeHelper.IsPawnIoInstalled();
         PawnIoButton.Visibility = installed || !FrametimeHelper.CanInstallPawnIo ? Visibility.Collapsed : Visibility.Visible;
-        CpuTempStatus.Text = FrametimeHelper.CpuTemperature() is { } celsius
-            ? Loc.Format("overlay.cputemp.reading", Math.Round(celsius).ToString("0"))
-            : !installed ? Loc.Get("overlay.cputemp.not_installed")
-            : !helperRunning ? Loc.Get("overlay.cputemp.needs_helper")
-            : Loc.Get("overlay.cputemp.waiting");
+        if (FrametimeHelper.CpuTemperature() is { } celsius)
+        {
+            SetPill(CpuTempPill, CpuTempPillText, true, Loc.Format("overlay.cputemp.reading", Math.Round(celsius).ToString("0")));
+            SetNote(CpuTempStatus, null);
+        }
+        else if (!installed)
+        {
+            SetPill(CpuTempPill, CpuTempPillText, false, Loc.Get("overlay.cputemp.not_installed"));
+            SetNote(CpuTempStatus, null);
+        }
+        else
+        {
+            SetPill(CpuTempPill, CpuTempPillText, false, Loc.Get("overlay.cputemp.installed"));
+            SetNote(CpuTempStatus, Loc.Get(helperRunning ? "overlay.cputemp.waiting" : "overlay.cputemp.needs_helper"));
+        }
     }
 
     private async void PawnIoButton_Click(object sender, RoutedEventArgs e)
@@ -121,7 +152,7 @@ public sealed partial class OverlayPage : Page
         {
             if (!await FrametimeHelper.InstallPawnIoAsync())
             {
-                CpuTempStatus.Text = Loc.Get("overlay.cputemp.install_failed");
+                SetNote(CpuTempStatus, Loc.Get("overlay.cputemp.install_failed"));
                 return;
             }
             UpdateCpuTemp(FrametimeHelper.IsRunning());
@@ -154,7 +185,7 @@ public sealed partial class OverlayPage : Page
             }
             else
             {
-                FrametimeStatus.Text = Loc.Get("overlay.frametime.failed");
+                SetNote(FrametimeStatus, Loc.Get("overlay.frametime.failed"));
                 return;
             }
             UpdateFrametime();
@@ -165,14 +196,15 @@ public sealed partial class OverlayPage : Page
         }
     }
 
-    private void ModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void Mode_Checked(object sender, RoutedEventArgs e)
     {
-        if (ModeBox.SelectedIndex < 0)
+        int index = sender is RadioButton button ? Array.IndexOf(ModeButtons, button) : -1;
+        if (index < 0)
             return;
         UpdateModeHint();
         if (_loading)
             return;
-        string mode = Modes[ModeBox.SelectedIndex];
+        string mode = Modes[index];
         AppSettings.Current.OverlayMode = mode;
         AppSettings.Current.OverlayEnabled = mode != "off"; // what older services read
         AppSettings.Save();
@@ -180,7 +212,8 @@ public sealed partial class OverlayPage : Page
 
     private void UpdateModeHint()
     {
-        string mode = Modes[Math.Max(ModeBox.SelectedIndex, 0)];
+        int index = Array.FindIndex(ModeButtons, b => b.IsChecked == true);
+        string mode = Modes[Math.Max(index, 0)];
         ModeHint.Text = Loc.Get($"overlay.mode.{mode}.desc");
     }
 
@@ -221,10 +254,10 @@ public sealed partial class OverlayPage : Page
     private void UpdateSliderValues()
     {
         // The sliders' Value in XAML can raise this before the other exists.
-        if (ScaleSlider is null || OpacitySlider is null)
+        if (ScaleSlider is null || OpacitySlider is null || ScaleValue is null || OpacityValue is null)
             return;
-        ScaleSlider.Header = $"{Loc.Get("overlay.size")}: {(int)ScaleSlider.Value}%";
-        OpacitySlider.Header = $"{Loc.Get("overlay.opacity")}: {(int)OpacitySlider.Value}%";
+        ScaleValue.Text = $"{(int)ScaleSlider.Value}%";
+        OpacityValue.Text = $"{(int)OpacitySlider.Value}%";
     }
 
     private void Metric_Changed(object sender, RoutedEventArgs e)

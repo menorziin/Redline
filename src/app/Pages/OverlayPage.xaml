@@ -8,54 +8,96 @@
 
     <ScrollViewer>
         <!-- Centers the content and caps its width (see ContentColumn). -->
-        <c:ContentColumn MaxContentWidth="900">
-            <StackPanel Padding="32,24" Spacing="16">
-                <StackPanel Spacing="4">
-                    <TextBlock Text="{l:Str Key=overlay.title}" Style="{StaticResource TitleTextBlockStyle}" />
-                    <TextBlock Text="{l:Str Key=overlay.desc}" Style="{StaticResource SecondaryBodyStyle}" TextWrapping="Wrap" />
-                </StackPanel>
+        <c:ContentColumn MaxContentWidth="1100">
+            <StackPanel Padding="36,28" Spacing="20">
+                <!-- Title on the left, when the overlay shows on the right. -->
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="4" VerticalAlignment="Bottom">
+                        <TextBlock Text="{l:Str Key=overlay.title}" Style="{StaticResource PageTitleStyle}" />
+                        <TextBlock Text="{l:Str Key=overlay.desc}" Style="{StaticResource PageSubtitleStyle}" />
+                        <TextBlock x:Name="ModeHint" Style="{StaticResource PageSubtitleStyle}"
+                                   Foreground="{StaticResource RedlineTextTertiaryBrush}" />
+                    </StackPanel>
+                    <Border x:Name="ModeBar" Grid.Column="1" Style="{StaticResource SegmentBarStyle}" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <RadioButton x:Name="ModeOff" GroupName="OverlayMode" Style="{StaticResource SegmentButtonStyle}"
+                                         Content="{l:Str Key=overlay.mode.off}" Checked="Mode_Checked" />
+                            <RadioButton x:Name="ModeGames" GroupName="OverlayMode" Style="{StaticResource SegmentButtonStyle}"
+                                         Content="{l:Str Key=overlay.mode.games}" Checked="Mode_Checked" />
+                            <RadioButton x:Name="ModeAlways" GroupName="OverlayMode" Style="{StaticResource SegmentButtonStyle}"
+                                         Content="{l:Str Key=overlay.mode.always}" Checked="Mode_Checked" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
 
-                <!-- When, where and how it looks -->
+                <!-- Where and how it looks -->
                 <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{l:Str Key=overlay.display}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <Grid ColumnSpacing="16" RowSpacing="12">
+                    <StackPanel>
+                        <TextBlock Text="{l:Str Key=overlay.display}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,6" />
+
+                        <Grid ColumnSpacing="16" Padding="0,12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <ComboBox x:Name="ModeBox" Header="{l:Str Key=overlay.mode}" HorizontalAlignment="Stretch"
-                                      SelectionChanged="ModeBox_SelectionChanged" />
-                            <ComboBox x:Name="LayoutBox" Grid.Column="1" Header="{l:Str Key=overlay.layout}" HorizontalAlignment="Stretch"
+                            <TextBlock Text="{l:Str Key=overlay.layout}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="LayoutBox" Grid.Column="1" MinWidth="240"
                                       SelectionChanged="LayoutBox_SelectionChanged" />
-                            <TextBlock x:Name="ModeHint" Grid.Row="1" Grid.ColumnSpan="2"
-                                       Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
-                            <ComboBox x:Name="PositionBox" Grid.Row="2" Header="{l:Str Key=overlay.position}" HorizontalAlignment="Stretch"
+                        </Grid>
+                        <Border Style="{StaticResource RowDividerStyle}" />
+                        <Grid ColumnSpacing="16" Padding="0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{l:Str Key=overlay.position}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="PositionBox" Grid.Column="1" MinWidth="240"
                                       SelectionChanged="PositionBox_SelectionChanged" />
-                            <Slider x:Name="ScaleSlider" Grid.Row="3" Header="{l:Str Key=overlay.size}"
+                        </Grid>
+                        <Border Style="{StaticResource RowDividerStyle}" />
+                        <Grid ColumnSpacing="16" Padding="0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{l:Str Key=overlay.size}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                            <Slider x:Name="ScaleSlider" Grid.Column="1" Width="240" VerticalAlignment="Center"
                                     Minimum="70" Maximum="160" StepFrequency="10" SmallChange="10" Value="100"
                                     ValueChanged="ScaleSlider_ValueChanged" />
-                            <Slider x:Name="OpacitySlider" Grid.Row="3" Grid.Column="1" Header="{l:Str Key=overlay.opacity}"
+                            <TextBlock x:Name="ScaleValue" Grid.Column="2" MinWidth="44" TextAlignment="Right"
+                                       VerticalAlignment="Center" Foreground="{StaticResource RedlineTextBrush}" />
+                        </Grid>
+                        <Border Style="{StaticResource RowDividerStyle}" />
+                        <Grid ColumnSpacing="16" Padding="0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{l:Str Key=overlay.opacity}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                            <Slider x:Name="OpacitySlider" Grid.Column="1" Width="240" VerticalAlignment="Center"
                                     Minimum="30" Maximum="100" StepFrequency="5" SmallChange="5" Value="85"
                                     ValueChanged="OpacitySlider_ValueChanged" />
+                            <TextBlock x:Name="OpacityValue" Grid.Column="2" MinWidth="44" TextAlignment="Right"
+                                       VerticalAlignment="Center" Foreground="{StaticResource RedlineTextBrush}" />
                         </Grid>
-                        <TextBlock Text="{l:Str Key=overlay.shortcuts_moved}" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
+
+                        <TextBlock Text="{l:Str Key=overlay.shortcuts_moved}" Style="{StaticResource SecondaryCaptionStyle}" Margin="0,8,0,0" />
                     </StackPanel>
                 </Border>
 
                 <!-- What, in the same groups and colors as the horizontal line -->
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="{l:Str Key=overlay.metrics}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{l:Str Key=overlay.metrics}" Style="{StaticResource CardTitleStyle}" />
                         <TextBlock Text="{l:Str Key=overlay.metrics.desc}" Style="{StaticResource SecondaryBodyStyle}" />
                         <!-- Game, CPU and System on the left, GPU on the right (OverlayPage.xaml.cs). -->
-                        <Grid ColumnSpacing="24">
+                        <Grid ColumnSpacing="24" Margin="0,4,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
@@ -68,18 +110,33 @@
 
                 <!-- Frame time and CPU sensors: need the helper, which runs as administrator -->
                 <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="{l:Str Key=overlay.frametime}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock Text="{l:Str Key=overlay.frametime.desc}" Style="{StaticResource SecondaryBodyStyle}" />
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <Button x:Name="FrametimeButton" Click="FrametimeButton_Click" />
-                            <TextBlock x:Name="FrametimeStatus" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <StackPanel Spacing="16">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{l:Str Key=overlay.frametime}" Style="{StaticResource CardTitleStyle}" />
+                            <TextBlock Text="{l:Str Key=overlay.frametime.desc}" Style="{StaticResource SecondaryBodyStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
+                                <Button x:Name="FrametimeButton" Click="FrametimeButton_Click" />
+                                <Border x:Name="FrametimePill" Style="{StaticResource PillWarnBorderStyle}" VerticalAlignment="Center">
+                                    <TextBlock x:Name="FrametimePillText" Style="{StaticResource PillTextStyle}"
+                                               Foreground="{StaticResource RedlineWarnTextBrush}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="FrametimeStatus" Style="{StaticResource SecondaryCaptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
-                        <TextBlock Text="{l:Str Key=overlay.cputemp}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
-                        <TextBlock Text="{l:Str Key=overlay.cputemp.desc}" Style="{StaticResource SecondaryBodyStyle}" />
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <Button x:Name="PawnIoButton" Content="{l:Str Key=overlay.cputemp.install}" Click="PawnIoButton_Click" />
-                            <TextBlock x:Name="CpuTempStatus" VerticalAlignment="Center" TextWrapping="Wrap" />
+
+                        <Border Style="{StaticResource RowDividerStyle}" />
+
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{l:Str Key=overlay.cputemp}" Style="{StaticResource CardTitleStyle}" />
+                            <TextBlock Text="{l:Str Key=overlay.cputemp.desc}" Style="{StaticResource SecondaryBodyStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
+                                <Button x:Name="PawnIoButton" Content="{l:Str Key=overlay.cputemp.install}" Click="PawnIoButton_Click" />
+                                <Border x:Name="CpuTempPill" Style="{StaticResource PillWarnBorderStyle}" VerticalAlignment="Center">
+                                    <TextBlock x:Name="CpuTempPillText" Style="{StaticResource PillTextStyle}"
+                                               Foreground="{StaticResource RedlineWarnTextBrush}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="CpuTempStatus" Style="{StaticResource SecondaryCaptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
