@@ -96,6 +96,27 @@ public static class FrametimeHelper
         }
     }
 
+    // The 1% low and the average frame time of the game in front, worked out
+    // like the overlay does (frametime.cpp's frameStatsRead): the average over
+    // the latest second of frames, the 1% low from the slowest 1% of all the
+    // frames kept.
+    public readonly record struct FrameStats(double Low1Fps, double AverageMs);
+
+    public static FrameStats? ReadFrameStats()
+    {
+        if (RecentFrameTimes(1023, out _) is not { } frames)
+            return null;
+        double sum = 0;
+        int used = 0;
+        for (int i = frames.Length - 1; i >= 0 && sum < 1000; --i, ++used)
+            sum += frames[i];
+        double average = used > 0 ? sum / used : 0;
+        Array.Sort(frames);
+        double p99 = frames[(int)Math.Floor(0.99 * (frames.Length - 1))];
+        double low = p99 > 0 ? 1000.0 / p99 : 0;
+        return average > 0 ? new FrameStats(low, average) : null;
+    }
+
     // The latest frame times of the game in front, in ms, oldest first (at
     // most max, and never more than the ring holds minus the one being
     // written), with the process they belong to. Null when the helper isn't

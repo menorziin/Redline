@@ -91,12 +91,12 @@ public sealed partial class PanelWindow : Window
     private readonly List<GraphicsRow> _graphicsRows = [];
     private readonly List<(Func<string> Read, TextBlock Value)> _metrics = [];
     private readonly HashSet<FrameworkElement> _dirtyParams = [];
-    private readonly List<string> _profileKeys = [];
     private IntPtr _game;
     private string? _gameExe;
     // The game the restart notices were shown for; they go once it changes.
     private string? _noticeGame;
     private Metrics? _gpuMetrics;
+    private FrametimeHelper.FrameStats? _frameStats;
     private DateTime _shownAt;
     private bool _visible;
     private bool _updating;
@@ -107,7 +107,6 @@ public sealed partial class PanelWindow : Window
         InitializeComponent();
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
 
-        SystemBackdrop = new DesktopAcrylicBackdrop();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "redline.ico"));
         AppWindow.IsShownInSwitchers = false;
         var presenter = OverlappedPresenter.Create();
@@ -139,8 +138,7 @@ public sealed partial class PanelWindow : Window
 
         BuildMetrics();
         BuildGraphics();
-        foreach (var m in OverlayModes)
-            OverlayModeBox.Items.Add(Loc.Get($"overlay.mode.{m}"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CloseButton, Loc.Get("panel.close"));
         foreach (var l in OverlayLayouts)
             OverlayLayoutBox.Items.Add(Loc.Get($"overlay.layout.{l}"));
 
@@ -169,7 +167,7 @@ public sealed partial class PanelWindow : Window
         if (front != IntPtr.Zero && front != _hwnd)
             _game = front;
         _gameExe = GameFsr.GameExe(_game);
-        GameText.Text = _gameExe is null ? "" : Path.GetFileName(_gameExe);
+        GameText.Text = _gameExe is null ? "Redline" : Path.GetFileName(_gameExe);
         if (_gameExe != _noticeGame)
         {
             _noticeGame = null;
@@ -312,34 +310,66 @@ public sealed partial class PanelWindow : Window
     private void BuildMetrics()
     {
         string dash = "—";
-        // One driver read per refresh (RefreshMetrics), shared by the GPU rows.
-        string Gpu1(Func<Metrics, string> read, MetricFlags flag) =>
-            _gpuMetrics is { } m && m.Valid.HasFlag(flag) ? read(m) : dash;
+        // One driver read per refresh (RefreshMetrics), shared by the GPU tiles.
+        string? Gpu1(Func<Metrics, string> read, MetricFlags flag) =>
+            _gpuMetrics is { } m && m.Valid.HasFlag(flag) ? read(m) : null;
+        // Two readings in one tile, "64 °C · 158 W", with what is missing left out.
+        string Pair(string? a, string? b) =>
+            a is not null && b is not null ? $"{a} · {b}" : a ?? b ?? dash;
 
         // The helper's frame times first: with the panel in front, the
         // driver's frame rate is the panel's, not the game's.
-        AddMetric("overlay.metric.fps", () => FrametimeHelper.Fps() is { } measured ? $"{measured:0}"
-                                              : Gpu.Fps() is { } fps ? fps.ToString() : dash);
-        AddMetric("overlay.metric.gpu_usage", () => Gpu1(m => $"{m.UsagePct:0}%", MetricFlags.Usage));
-        AddMetric("overlay.metric.gpu_temp", () => Gpu1(m => $"{m.TempC:0} °C", MetricFlags.Temp));
-        AddMetric("overlay.metric.gpu_hotspot", () => Gpu1(m => $"{m.HotspotC:0} °C", MetricFlags.Hotspot));
-        AddMetric("overlay.metric.gpu_power", () => Gpu1(m => $"{m.BoardPowerW:0} W", MetricFlags.Power));
-        AddMetric("overlay.metric.vram", () => Gpu1(m => $"{m.VramUsedMb / 1024.0:0.0} GB", MetricFlags.Vram));
-        AddMetric("overlay.metric.cpu_temp", () => FrametimeHelper.CpuTemperature() is { } c ? $"{c:0} °C" : dash);
-        AddMetric("overlay.metric.cpu_power", () => FrametimeHelper.CpuPower() is { } w ? $"{w:0} W" : dash);
+        AddMetric(Loc.Get("overlay.metric.fps"), true, () => FrametimeHelper.Fps() is { } measured ? $"{measured:0}"
+                                                         : Gpu.Fps() is { } fps ? fps.ToString() : dash);
+        AddMetric(Loc.Get("panel.metric.low1"), true, () => _frameStats is { } f && f.Low1Fps > 0 ? $"{f.Low1Fps:0}" : dash);
+        AddMetric(Loc.Get("panel.metric.frametime"), true, () => _frameStats is { } f ? $"{f.AverageMs:0.0}" : dash);
+        AddMetric("GPU", false, () => Pair(Gpu1(m => $"{m.TempC:0} °C", MetricFlags.Temp),
+                                           Gpu1(m => $"{m.BoardPowerW:0} W", MetricFlags.Power)));
+        AddMetric("Hotspot", false, () => Gpu1(m => $"{m.HotspotC:0} °C", MetricFlags.Hotspot) ?? dash);
+        AddMetric("CPU", false, () => Pair(FrametimeHelper.CpuTemperature() is { } c ? $"{c:0} °C" : null,
+                                           FrametimeHelper.CpuPower() is { } w ? $"{w:0} W" : null));
     }
 
-    private void AddMetric(string key, Func<string> read)
+    // A tile in the 3-column grid: the frame numbers big on the first row,
+    // the rest smaller below.
+    private void AddMetric(string label, bool big, Func<string> read)
     {
-        int row = _metrics.Count;
-        MetricsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var label = new TextBlock { Text = Loc.Get(key), Style = (Style)Application.Current.Resources["SecondaryBodyStyle"] };
-        var value = new TextBlock { Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], HorizontalAlignment = HorizontalAlignment.Right };
-        Grid.SetRow(label, row);
-        Grid.SetRow(value, row);
-        Grid.SetColumn(value, 1);
-        MetricsGrid.Children.Add(label);
-        MetricsGrid.Children.Add(value);
+        int index = _metrics.Count;
+        int row = index / 3;
+        if (MetricsGrid.RowDefinitions.Count <= row)
+            MetricsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var resources = Application.Current.Resources;
+        var labelText = new TextBlock
+        {
+            Text = label,
+            FontSize = 11,
+            Foreground = (Brush)resources["RedlineTextSecondaryBrush"],
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        var value = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        if (big)
+        {
+            value.Style = (Style)resources["MediumNumberStyle"];
+        }
+        else
+        {
+            value.FontSize = 15;
+            value.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            value.Foreground = (Brush)resources["RedlineTextBrush"];
+        }
+        var stack = new StackPanel { Spacing = 2 };
+        stack.Children.Add(labelText);
+        stack.Children.Add(value);
+        var tile = new Border
+        {
+            Background = (Brush)resources["RedlineCardBrush"],
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(12, 10, 12, 10),
+            Child = stack,
+        };
+        Grid.SetRow(tile, row);
+        Grid.SetColumn(tile, index % 3);
+        MetricsGrid.Children.Add(tile);
         _metrics.Add((read, value));
     }
 
@@ -353,6 +383,7 @@ public sealed partial class PanelWindow : Window
             return;
         }
         _gpuMetrics = Gpu.ReadMetrics();
+        _frameStats = FrametimeHelper.ReadFrameStats();
         foreach (var (read, value) in _metrics)
             value.Text = read();
     }
@@ -371,7 +402,7 @@ public sealed partial class PanelWindow : Window
             };
             var toggle = new ToggleSwitch { OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, title.Text);
-            var header = new Grid { ColumnSpacing = 8 };
+            var header = new Grid { ColumnSpacing = 8, MinHeight = 40 };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Grid.SetColumn(toggle, 1);
@@ -424,14 +455,14 @@ public sealed partial class PanelWindow : Window
         // Only when there is a game in front and this GPU can upgrade FSR.
         if (_gameExe is null || !Gpu.GetFeature(Feature.FsrMlUpscaling).Supported)
         {
-            FsrGameStatus.Visibility = Visibility.Collapsed;
+            FsrGameStatusBox.Visibility = Visibility.Collapsed;
             return;
         }
         GameFsrInfo fsr = GameFsr.Detect(_gameExe);
         FsrGameStatus.Text = Loc.Get(fsr.Upscaler && fsr.FrameGen ? "panel.fsr.both"
                                      : fsr.Upscaler ? "panel.fsr.upscaling"
                                      : "panel.fsr.none");
-        FsrGameStatus.Visibility = Visibility.Visible;
+        FsrGameStatusBox.Visibility = Visibility.Visible;
     }
 
     private void RefreshGraphics()
@@ -548,17 +579,20 @@ public sealed partial class PanelWindow : Window
     {
         var settings = AppSettings.Current;
         string mode = settings.OverlayMode ?? (settings.OverlayEnabled ? "games" : "off");
-        OverlayModeBox.SelectedIndex = Math.Max(Array.IndexOf(OverlayModes, mode), 0);
+        int modeIndex = Math.Max(Array.IndexOf(OverlayModes, mode), 0);
+        OverlayModeOff.IsChecked = modeIndex == 0;
+        OverlayModeGames.IsChecked = modeIndex == 1;
+        OverlayModeAlways.IsChecked = modeIndex == 2;
         OverlayLayoutBox.SelectedIndex = Math.Max(Array.IndexOf(OverlayLayouts, settings.OverlayLayout), 0);
         OverlayScaleSlider.Value = Math.Clamp(settings.OverlayScale, (int)OverlayScaleSlider.Minimum, (int)OverlayScaleSlider.Maximum);
         UpdateScaleHeader();
     }
 
-    private void OverlayModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void OverlayMode_Checked(object sender, RoutedEventArgs e)
     {
-        if (_updating || OverlayModeBox.SelectedIndex < 0)
+        if (_updating || sender is not RadioButton { Tag: string mode } || Array.IndexOf(OverlayModes, mode) < 0)
             return;
-        AppSettings.Current.OverlayMode = OverlayModes[OverlayModeBox.SelectedIndex];
+        AppSettings.Current.OverlayMode = mode;
         AppSettings.Current.OverlayEnabled = AppSettings.Current.OverlayMode != "off";
         AppSettings.Save();
     }
@@ -592,31 +626,44 @@ public sealed partial class PanelWindow : Window
 
     private void RefreshProfile()
     {
-        ProfileBox.Items.Clear();
-        _profileKeys.Clear();
+        ProfileGrid.Children.Clear();
+        ProfileGrid.RowDefinitions.Clear();
+        var entries = new List<(string Key, string Label)>();
         if (ProfileStore.LoadCustom() is not null)
-        {
-            ProfileBox.Items.Add(Loc.Get("panel.gpu.custom"));
-            _profileKeys.Add("custom");
-        }
+            entries.Add(("custom", Loc.Get("panel.gpu.custom")));
         foreach (var (key, label) in Presets)
         {
-            if (!Gpu.IsPresetSupported(PresetValues[key]))
-                continue;
-            ProfileBox.Items.Add(Loc.Get(label));
-            _profileKeys.Add(key);
+            if (Gpu.IsPresetSupported(PresetValues[key]))
+                entries.Add((key, Loc.Get(label)));
         }
         var profile = ProfileStore.Load();
         string? selected = ProfileStore.IsCustom(profile) ? "custom" : profile?.Tuning.Preset;
-        ProfileBox.SelectedIndex = selected is null ? -1 : _profileKeys.IndexOf(selected);
+        var style = (Style)Application.Current.Resources["TileRadioButtonStyle"];
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var (key, label) = entries[i];
+            if (i % 3 == 0)
+                ProfileGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var button = new RadioButton
+            {
+                Content = label,
+                Tag = key,
+                GroupName = "PanelProfile",
+                Style = style,
+                IsChecked = key == selected,
+            };
+            button.Checked += ProfileButton_Checked;
+            Grid.SetRow(button, i / 3);
+            Grid.SetColumn(button, i % 3);
+            ProfileGrid.Children.Add(button);
+        }
         ProfileStatus.Visibility = Visibility.Collapsed;
     }
 
-    private void ProfileBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ProfileButton_Checked(object sender, RoutedEventArgs e)
     {
-        if (_updating || ProfileBox.SelectedIndex < 0)
+        if (_updating || sender is not RadioButton { Tag: string key })
             return;
-        string key = _profileKeys[ProfileBox.SelectedIndex];
         try
         {
             if (key == "custom")
@@ -640,6 +687,27 @@ public sealed partial class PanelWindow : Window
         ProfileStatus.Visibility = Visibility.Visible;
     }
 
+    // --- Footer --------------------------------------------------------
+
+    private void RefreshFooter() =>
+        ShortcutText.Text = Loc.Format("panel.shortcut",
+            global::Redline.Controls.ShortcutsCard.HotkeyName(AppSettings.Current.PanelHotkeyKey));
+
+    // The full app, in its own process; the panel goes away.
+    private void OpenAppButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                Path.Combine(AppContext.BaseDirectory, "Redline.exe")) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            Log.Warn($"panel: opening Redline failed: {ex.Message}");
+        }
+        HidePanel();
+    }
+
     // --- All of it -----------------------------------------------------
 
     private void RefreshAll()
@@ -652,7 +720,6 @@ public sealed partial class PanelWindow : Window
             bool ready = Gpu.IsReady;
             GraphicsPanel.Opacity = ready ? 1.0 : 0.4;
             GraphicsPanel.IsHitTestVisible = ready;
-            ProfileBox.IsEnabled = ready;
             if (ready)
             {
                 RefreshFsrStatus();
@@ -661,9 +728,15 @@ public sealed partial class PanelWindow : Window
             }
             else
             {
-                FsrGameStatus.Visibility = Visibility.Collapsed;
+                FsrGameStatusBox.Visibility = Visibility.Collapsed;
+                foreach (var child in ProfileGrid.Children)
+                {
+                    if (child is Control control)
+                        control.IsEnabled = false;
+                }
             }
             RefreshOverlay();
+            RefreshFooter();
             RefreshMetrics();
         }
         finally

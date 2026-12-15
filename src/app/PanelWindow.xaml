@@ -8,77 +8,107 @@
     xmlns:l="using:Redline.Localization"
     Title="Redline">
 
-    <Grid x:Name="Root" Padding="16,12,16,16" RowSpacing="12" KeyDown="Root_KeyDown">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Border x:Name="Root" Background="#F5111214" BorderBrush="{StaticResource RedlineCardStrokeBrush}"
+            BorderThickness="1,0,0,0" KeyDown="Root_KeyDown">
+        <Grid Padding="22,22,22,18" RowSpacing="18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-        <Grid ColumnSpacing="10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Image Source="ms-appx:///Assets/redline-64.png" Width="22" Height="22" VerticalAlignment="Center" />
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock Text="Redline" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                <TextBlock x:Name="GameText" Style="{StaticResource SecondaryCaptionStyle}" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <Button x:Name="CloseButton" Grid.Column="2" Click="CloseButton_Click"
-                    ToolTipService.ToolTip="{l:Str Key=panel.close}" Padding="8">
-                <FontIcon Glyph="&#xE711;" FontSize="14" />
-            </Button>
-        </Grid>
+            <!-- Header: the game in front and the close button. -->
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Image Source="ms-appx:///Assets/redline-64.png" Width="22" Height="22" VerticalAlignment="Center" />
+                <TextBlock x:Name="GameText" Grid.Column="1" VerticalAlignment="Center"
+                           FontFamily="{StaticResource RedlineDisplayFont}" FontSize="16"
+                           Foreground="{StaticResource RedlineTextBrush}"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                <Button x:Name="CloseButton" Grid.Column="2" Click="CloseButton_Click"
+                        ToolTipService.ToolTip="{l:Str Key=panel.close}"
+                        Width="44" Height="44" Padding="0" CornerRadius="10"
+                        Background="{StaticResource RedlineControlBrush}"
+                        BorderBrush="{StaticResource RedlineControlStrokeBrush}" BorderThickness="1"
+                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                        Content="Esc" />
+            </Grid>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="12" Padding="0,0,4,0">
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="{l:Str Key=panel.metrics}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <Grid x:Name="MetricsGrid" ColumnSpacing="12" RowSpacing="4">
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="18" Padding="0,0,4,0">
+                    <!-- Metrics: frame numbers on top, temperatures and power below. -->
+                    <Grid x:Name="MetricsGrid" ColumnSpacing="8" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                    </Grid>
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{l:Str Key=panel.graphics}" Style="{StaticResource SectionLabelStyle}" Margin="0,0,0,4" />
+                        <!-- Whether the game in front has the FSR 3.1 the FSR 4 upgrade needs. -->
+                        <Border x:Name="FsrGameStatusBox" Style="{StaticResource InsetBorderStyle}" Margin="0,0,0,4"
+                                Visibility="Collapsed">
+                            <TextBlock x:Name="FsrGameStatus" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap" />
+                        </Border>
+                        <StackPanel x:Name="GraphicsPanel" Spacing="2" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="ProfileSection" Spacing="8">
+                        <TextBlock Text="{l:Str Key=panel.gpu}" Style="{StaticResource SectionLabelStyle}" />
+                        <Grid x:Name="ProfileGrid" ColumnSpacing="6" RowSpacing="6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                         </Grid>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="{l:Str Key=panel.graphics}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <!-- Whether the game in front has the FSR 3.1 the FSR 4 upgrade needs. -->
-                        <TextBlock x:Name="FsrGameStatus" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap"
+                        <TextBlock x:Name="ProfileStatus" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap"
                                    Visibility="Collapsed" />
-                        <StackPanel x:Name="GraphicsPanel" Spacing="6" />
                     </StackPanel>
-                </Border>
 
-                <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="{l:Str Key=nav.overlay}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <ComboBox x:Name="OverlayModeBox" Header="{l:Str Key=overlay.mode}" HorizontalAlignment="Stretch"
-                                  SelectionChanged="OverlayModeBox_SelectionChanged" />
+                        <TextBlock Text="{l:Str Key=nav.overlay}" Style="{StaticResource SectionLabelStyle}" />
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <RadioButton x:Name="OverlayModeOff" Style="{StaticResource TileRadioButtonStyle}" MinHeight="40"
+                                         GroupName="PanelOverlayMode" Tag="off"
+                                         Content="{l:Str Key=overlay.mode.off}" Checked="OverlayMode_Checked" />
+                            <RadioButton x:Name="OverlayModeGames" Grid.Column="1" Style="{StaticResource TileRadioButtonStyle}" MinHeight="40"
+                                         GroupName="PanelOverlayMode" Tag="games"
+                                         Content="{l:Str Key=overlay.mode.games}" Checked="OverlayMode_Checked" />
+                            <RadioButton x:Name="OverlayModeAlways" Grid.Column="2" Style="{StaticResource TileRadioButtonStyle}" MinHeight="40"
+                                         GroupName="PanelOverlayMode" Tag="always"
+                                         Content="{l:Str Key=overlay.mode.always}" Checked="OverlayMode_Checked" />
+                        </Grid>
                         <ComboBox x:Name="OverlayLayoutBox" Header="{l:Str Key=overlay.layout}" HorizontalAlignment="Stretch"
-                                  SelectionChanged="OverlayLayoutBox_SelectionChanged" />
+                                  Margin="0,4,0,0" SelectionChanged="OverlayLayoutBox_SelectionChanged" />
                         <Slider x:Name="OverlayScaleSlider" Header="{l:Str Key=overlay.size}"
                                 Minimum="70" Maximum="160" StepFrequency="10" SmallChange="10" Value="100"
                                 ValueChanged="OverlayScaleSlider_ValueChanged" />
                     </StackPanel>
-                </Border>
+                </StackPanel>
+            </ScrollViewer>
 
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="{l:Str Key=panel.gpu}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <ComboBox x:Name="ProfileBox" HorizontalAlignment="Stretch"
-                                  PlaceholderText="{l:Str Key=panel.gpu.pick}"
-                                  SelectionChanged="ProfileBox_SelectionChanged" />
-                        <TextBlock x:Name="ProfileStatus" Style="{StaticResource SecondaryCaptionStyle}" TextWrapping="Wrap"
-                                   Visibility="Collapsed" />
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
-    </Grid>
+            <!-- Footer: the shortcut, and a way to the full app. -->
+            <Grid Grid.Row="2" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="ShortcutText" Style="{StaticResource SecondaryCaptionStyle}" VerticalAlignment="Center" />
+                <HyperlinkButton x:Name="OpenAppButton" Grid.Column="1" Content="{l:Str Key=panel.open_app}"
+                                 FontSize="12" Padding="6,4" VerticalAlignment="Center" Click="OpenAppButton_Click" />
+            </Grid>
+        </Grid>
+    </Border>
 </Window>
