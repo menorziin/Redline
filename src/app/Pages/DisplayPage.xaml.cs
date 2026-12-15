@@ -27,7 +27,8 @@ public sealed partial class DisplayPage : Page
         public required DisplayToggle Toggle;
         public required ToggleSwitch Switch;
         public required TextBlock Status;
-        public Border? Card;
+        // The card, or the line inside another card, that holds the switch.
+        public FrameworkElement? Card;
         public FrameworkElement? Child;
     }
 
@@ -42,7 +43,7 @@ public sealed partial class DisplayPage : Page
     private readonly List<ToggleRow> _toggles = [];
     private readonly List<ChoiceRow> _choices = [];
     private readonly List<(DisplayColor Color, Slider Slider)> _colors = [];
-    private Border? _colorCard;
+    private Expander? _colorCard;
     private readonly DispatcherQueueTimer _colorTimer;
     private readonly HashSet<Slider> _dirtyColors = [];
     private readonly DispatcherQueueTimer _watchTimer;
@@ -227,10 +228,13 @@ public sealed partial class DisplayPage : Page
             ToggleCard(DisplayToggle.FreeSyncColorAccuracy, "freesync_color"),
             ToggleCard(DisplayToggle.DynamicRefresh, "dynamic_refresh")));
 
-        var scalingMode = ChoiceBox(DisplayChoice.ScalingMode);
+        // The scaling mode and integer scaling only work with GPU scaling
+        // on, so they show inside its card while it is.
+        var gpuScalingOptions = new StackPanel { Spacing = 8 };
+        gpuScalingOptions.Children.Add(ChoiceBox(DisplayChoice.ScalingMode));
+        gpuScalingOptions.Children.Add(ToggleLine(DisplayToggle.IntegerScaling, "integer_scaling"));
         Sections.Children.Add(Section("display.section.scaling",
-            ToggleCard(DisplayToggle.GpuScaling, "gpu_scaling", scalingMode),
-            ToggleCard(DisplayToggle.IntegerScaling, "integer_scaling"),
+            ToggleCard(DisplayToggle.GpuScaling, "gpu_scaling", gpuScalingOptions),
             ToggleCard(DisplayToggle.Vsr, "vsr")));
 
         _colorCard = ColorCard();
@@ -321,6 +325,23 @@ public sealed partial class DisplayPage : Page
         return row.Card;
     }
 
+    // A switch on its own line inside another card, for an option that
+    // depends on that card's switch.
+    private FrameworkElement ToggleLine(DisplayToggle toggle, string key)
+    {
+        var (text, status) = Header(key);
+        var sw = new ToggleSwitch { OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(sw, Loc.Get($"display.{key}"));
+        var row = new ToggleRow { Toggle = toggle, Switch = sw, Status = status };
+        sw.Toggled += (_, _) => OnToggled(row);
+        _toggles.Add(row);
+
+        var line = TwoColumns(text, sw);
+        line.Margin = new Thickness(0, 4, 0, 0);
+        row.Card = line;
+        return line;
+    }
+
     private ComboBox ChoiceBox(DisplayChoice choice)
     {
         var box = new ComboBox { MinWidth = 220, Header = Loc.Get("display.scaling_mode") };
@@ -342,14 +363,17 @@ public sealed partial class DisplayPage : Page
         return card;
     }
 
-    private Border ColorCard()
+    // Few people change these, so they start folded away like the advanced
+    // settings.
+    private Expander ColorCard()
     {
         var (text, _) = Header("custom_color");
-        var reset = new Button { Content = Loc.Get("display.custom_color.reset"), VerticalAlignment = VerticalAlignment.Center };
+        text.Margin = new Thickness(0, 8, 0, 8);
+        var reset = new Button { Content = Loc.Get("display.custom_color.reset"), HorizontalAlignment = HorizontalAlignment.Right };
         reset.Click += (_, _) => ResetColors();
 
         var content = new StackPanel { Spacing = 4 };
-        content.Children.Add(TwoColumns(text, reset));
+        content.Children.Add(reset);
         foreach (DisplayColor color in Enum.GetValues<DisplayColor>())
         {
             var slider = new Slider { Tag = color };
@@ -357,7 +381,14 @@ public sealed partial class DisplayPage : Page
             content.Children.Add(slider);
             _colors.Add((color, slider));
         }
-        return Card(content);
+        return new Expander
+        {
+            Header = text,
+            Content = content,
+            IsExpanded = false,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
     }
 
     // ---- Reading state ---------------------------------------------------
@@ -395,14 +426,8 @@ public sealed partial class DisplayPage : Page
         FeatureState state = Gpu.GetDisplayToggle(_display, row.Toggle);
         row.Switch.IsEnabled = state.Supported;
         row.Switch.IsOn = state.Enabled;
-        // The driver reports integer scaling as unsupported while GPU scaling
-        // is off; say what to do instead of calling it unsupported.
-        bool needsGpuScaling = row.Toggle == DisplayToggle.IntegerScaling
-            && _toggles.Find(r => r.Toggle == DisplayToggle.GpuScaling) is { } gpuScaling
-            && gpuScaling.Switch.IsEnabled && !gpuScaling.Switch.IsOn;
         string? problem = state.Status switch
         {
-            _ when !state.Supported && needsGpuScaling => Loc.Get("display.integer_scaling.needs_gpu_scaling"),
             RL_OK when !state.Supported => Loc.Get("display.not_supported"),
             RL_OK => null,
             RL_E_NOT_SUPPORTED => Loc.Get("display.not_supported"),
@@ -411,8 +436,8 @@ public sealed partial class DisplayPage : Page
         row.Status.Text = problem ?? "";
         row.Status.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
         // What this monitor or driver doesn't have isn't shown at all; a
-        // driver error or a hint about what to turn on first still is.
-        bool hidden = !state.Supported && !needsGpuScaling && state.Status is RL_OK or RL_E_NOT_SUPPORTED;
+        // driver error still is.
+        bool hidden = !state.Supported && state.Status is RL_OK or RL_E_NOT_SUPPORTED;
         if (row.Card is not null)
             row.Card.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
         if (row.Child is not null)
@@ -432,7 +457,8 @@ public sealed partial class DisplayPage : Page
             };
             if (cards is null)
                 continue;
-            bool any = cards.OfType<Border>().Any(c => c.Visibility == Visibility.Visible);
+            // Everything but the section's title is a card.
+            bool any = cards.OfType<FrameworkElement>().Any(c => c is not TextBlock && c.Visibility == Visibility.Visible);
             child.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         }
     }
@@ -473,18 +499,8 @@ public sealed partial class DisplayPage : Page
             slider.Maximum = c.Range.Max;
             slider.StepFrequency = c.Range.Step;
             slider.Value = Math.Clamp(c.Value, c.Range.Min, c.Range.Max);
-            // A tick on the neutral value, so the middle of the track reads as
-            // "unchanged" rather than "half".
-            int neutral = NeutralColor(color);
-            if (neutral > c.Range.Min && neutral < c.Range.Max && (neutral - c.Range.Min) * 2 == c.Range.Max - c.Range.Min)
-            {
-                slider.TickFrequency = neutral - c.Range.Min;
-                slider.TickPlacement = Microsoft.UI.Xaml.Controls.Primitives.TickPlacement.Outside;
-            }
-            else
-            {
-                slider.TickPlacement = Microsoft.UI.Xaml.Controls.Primitives.TickPlacement.None;
-            }
+            // No tick marks: the temperature's neutral value isn't in the
+            // middle, and the header already says "(original)" there.
             UpdateColorHeader(slider);
         }
         if (_colorCard is not null)

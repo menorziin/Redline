@@ -51,7 +51,6 @@
   "display.hdcp.desc": "Exigido por streaming e Blu-ray. Desligar pode bloquear vídeos protegidos.",
   "display.integer_scaling": "Escala inteira",
   "display.integer_scaling.desc": "Pixels nítidos em jogos retrô.",
-  "display.integer_scaling.needs_gpu_scaling": "Ligue a escala pela GPU para usar.",
   "display.keep.keep": "Manter",
   "display.keep.message": "Voltando à configuração anterior em {0} segundos.",
   "display.keep.revert": "Reverter",

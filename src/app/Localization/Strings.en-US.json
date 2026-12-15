@@ -51,7 +51,6 @@
   "display.hdcp.desc": "Required by streaming and Blu-ray. Turning it off can block protected video.",
   "display.integer_scaling": "Integer scaling",
   "display.integer_scaling.desc": "Sharp pixels in retro games.",
-  "display.integer_scaling.needs_gpu_scaling": "Turn on GPU scaling to use it.",
   "display.keep.keep": "Keep changes",
   "display.keep.message": "Reverting in {0} seconds.",
   "display.keep.revert": "Revert",
