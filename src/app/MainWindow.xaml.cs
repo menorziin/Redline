@@ -114,6 +114,20 @@ public sealed partial class MainWindow : Window
         Nav.SelectedItem = Nav.SettingsItem;
     }
 
+    // Opens a page by its menu item's Tag ("graphics", "tuning", ...), as if
+    // the user had clicked it, so the menu shows where they are.
+    public void NavigateTo(string tag)
+    {
+        foreach (var item in Nav.MenuItems)
+        {
+            if (item is NavigationViewItem nvi && nvi.Tag as string == tag)
+            {
+                Nav.SelectedItem = nvi;
+                return;
+            }
+        }
+    }
+
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         Type page = args.IsSettingsSelected

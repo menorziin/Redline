@@ -96,6 +96,40 @@ public static class FrametimeHelper
         }
     }
 
+    // The latest frame times of the game in front, in ms, oldest first (at
+    // most max, and never more than the ring holds minus the one being
+    // written), with the process they belong to. Null when the helper isn't
+    // running or nothing has drawn a frame lately, like Fps().
+    public static double[]? RecentFrameTimes(int max, out int pid)
+    {
+        const int lastFrameOffset = 16, pidOffset = 24, countOffset = 28, ringOffset = 32, ring = 1024;
+        pid = 0;
+        try
+        {
+            using var map = MemoryMappedFile.OpenExisting(MapName, MemoryMappedFileRights.Read);
+            using var view = map.CreateViewAccessor(0, SharedSize, MemoryMappedFileAccess.Read);
+            if (view.ReadUInt32(0) != Magic || view.ReadUInt32(4) < 2)
+                return null;
+            ulong now = (ulong)Environment.TickCount64;
+            if (now - view.ReadUInt64(8) > 3000 || now - view.ReadUInt64(lastFrameOffset) > 1500)
+                return null;
+            int count = view.ReadInt32(countOffset);
+            int n = Math.Min(Math.Min(count, ring - 1), Math.Max(max, 0));
+            if (n < 2)
+                return null;
+            var frames = new double[n];
+            for (int i = 0; i < n; i++)
+                frames[i] = view.ReadSingle(ringOffset + ((count - n + i) % ring) * sizeof(float));
+            pid = view.ReadInt32(pidOffset);
+            return frames;
+        }
+        catch (Exception e) when (e is FileNotFoundException or IOException or UnauthorizedAccessException
+                                      or ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
     // The CPU package power the helper reads through PawnIO, in W, if any.
     public static double? CpuPower()
     {

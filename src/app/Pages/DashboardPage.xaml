@@ -9,113 +9,258 @@
     <ScrollViewer>
         <!-- Centers the content and caps its width (see ContentColumn). -->
         <c:ContentColumn MaxContentWidth="1100">
-            <StackPanel Padding="32,24" Spacing="16">
-                <StackPanel Spacing="2">
-                    <TextBlock Text="{l:Str Key=dashboard.title}" Style="{StaticResource TitleTextBlockStyle}" />
-                    <TextBlock x:Name="GpuLine" Style="{StaticResource BodyTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
+            <StackPanel Padding="36,28" Spacing="20">
+                <!-- The GPU as the title; the quick panel's shortcut and the
+                     GPU profile on the right. -->
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="4" VerticalAlignment="Bottom">
+                        <TextBlock x:Name="GpuTitle" Style="{StaticResource PageTitleStyle}" />
+                        <TextBlock x:Name="GpuLine" Style="{StaticResource PageSubtitleStyle}" />
+                    </StackPanel>
+                    <StackPanel x:Name="HotkeyHint" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                VerticalAlignment="Center">
+                        <TextBlock Text="{l:Str Key=dashboard.panel_hint}" FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                        <Border BorderBrush="{StaticResource RedlineControlStrokeBrush}" BorderThickness="1"
+                                CornerRadius="6" Padding="7,3" VerticalAlignment="Center">
+                            <TextBlock x:Name="HotkeyText" FontSize="12" Foreground="{StaticResource RedlineTextBrush}" />
+                        </Border>
+                    </StackPanel>
+                    <Button x:Name="ProfileButton" Grid.Column="2" Height="44" Padding="16,0" CornerRadius="10"
+                            VerticalAlignment="Center" Click="ProfileButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{StaticResource RedlineAccentBrush}" />
+                            <TextBlock x:Name="ProfileButtonText" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE76C;" FontSize="12" VerticalAlignment="Center"
+                                      Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
 
                 <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False"
                          Title="{l:Str Key=common.driver_unreachable}" />
 
-                <!-- Headline metrics with the last minute of history -->
-                <Grid ColumnSpacing="12">
+                <!-- Headline readings, with the last minute of history. -->
+                <Grid x:Name="MetricCards" ColumnSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel Spacing="8">
+                    <Border Style="{StaticResource CardBorderStyle}" Padding="18">
+                        <StackPanel Spacing="6">
                             <TextBlock Text="{l:Str Key=dashboard.usage}" Style="{StaticResource MetricLabelStyle}" />
-                            <!-- Shrinks instead of wrapping when the window is narrow (3167 MHz). -->
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="52">
-                                <TextBlock x:Name="UsageText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                            <!-- Shrinks instead of wrapping when the window is narrow. -->
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="44">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock x:Name="UsageText" Text="—" Style="{StaticResource BigNumberStyle}" />
+                                    <TextBlock Text="%" Style="{StaticResource NumberUnitStyle}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+                                </StackPanel>
                             </Viewbox>
-                            <c:Sparkline x:Name="UsageHistory" ToolTipService.ToolTip="{l:Str Key=dashboard.history}" />
+                            <c:Sparkline x:Name="UsageHistory" Height="40" ToolTipService.ToolTip="{l:Str Key=dashboard.history}" />
                         </StackPanel>
                     </Border>
-                    <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}">
-                        <StackPanel Spacing="8">
+                    <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}" Padding="18">
+                        <StackPanel Spacing="6">
                             <TextBlock Text="{l:Str Key=dashboard.temperature}" Style="{StaticResource MetricLabelStyle}" />
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="52">
-                                <TextBlock x:Name="TempText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="44">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock x:Name="TempText" Text="—" Style="{StaticResource BigNumberStyle}" />
+                                    <TextBlock Text="°C" Style="{StaticResource NumberUnitStyle}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+                                </StackPanel>
                             </Viewbox>
-                            <c:Sparkline x:Name="TempHistory" ToolTipService.ToolTip="{l:Str Key=dashboard.history}" />
+                            <TextBlock x:Name="HotspotText" Text="—" FontSize="12" TextTrimming="CharacterEllipsis"
+                                       Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                            <!-- How close to the card's limit: a thin bar. -->
+                            <Grid x:Name="TempBar" Height="6" CornerRadius="3" Margin="0,8,0,0"
+                                  Background="{StaticResource RedlineTrackBrush}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition x:Name="TempBarFill" Width="0*" />
+                                    <ColumnDefinition x:Name="TempBarRest" Width="1*" />
+                                </Grid.ColumnDefinitions>
+                                <Border CornerRadius="3" Background="{StaticResource RedlineWarnBrush}" />
+                            </Grid>
                         </StackPanel>
                     </Border>
-                    <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
-                        <StackPanel Spacing="8">
+                    <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="18">
+                        <StackPanel Spacing="6">
                             <TextBlock Text="{l:Str Key=dashboard.power}" Style="{StaticResource MetricLabelStyle}" />
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="52">
-                                <TextBlock x:Name="PowerText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="44">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock x:Name="PowerText" Text="—" Style="{StaticResource BigNumberStyle}" />
+                                    <TextBlock Text="W" Style="{StaticResource NumberUnitStyle}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+                                </StackPanel>
                             </Viewbox>
-                            <c:Sparkline x:Name="PowerHistory" ToolTipService.ToolTip="{l:Str Key=dashboard.history}" />
+                            <c:Sparkline x:Name="PowerHistory" Height="40" ToolTipService.ToolTip="{l:Str Key=dashboard.history}" />
                         </StackPanel>
                     </Border>
-                    <Border Grid.Column="3" Style="{StaticResource CardBorderStyle}">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="{l:Str Key=dashboard.gpu_clock}" Style="{StaticResource MetricLabelStyle}" />
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="52">
-                                <TextBlock x:Name="ClockText" Text="—" Style="{StaticResource TitleLargeTextBlockStyle}" />
+                    <Border Grid.Column="3" Style="{StaticResource CardBorderStyle}" Padding="18">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{l:Str Key=dashboard.fan}" Style="{StaticResource MetricLabelStyle}" />
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="44">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock x:Name="FanText" Text="—" Style="{StaticResource BigNumberStyle}" />
+                                    <TextBlock Text="RPM" Style="{StaticResource NumberUnitStyle}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+                                </StackPanel>
                             </Viewbox>
-                            <c:Sparkline x:Name="ClockHistory" ToolTipService.ToolTip="{l:Str Key=dashboard.history}" />
+                            <!-- The driver gives the speed in RPM only; the line
+                                 says when the fan is stopped (zero RPM). -->
+                            <TextBlock x:Name="FanNote" FontSize="12" Visibility="Collapsed"
+                                       Text="{l:Str Key=dashboard.fan_stopped}"
+                                       Foreground="{StaticResource RedlineTextSecondaryBrush}" />
                         </StackPanel>
                     </Border>
                 </Grid>
 
-                <!-- Details -->
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <Grid ColumnSpacing="24" RowSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                <!-- Frame time on the left, features and the profile on the right. -->
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-                        <StackPanel>
-                            <TextBlock Text="{l:Str Key=dashboard.memory_clock}" Style="{StaticResource MetricLabelStyle}" />
-                            <TextBlock x:Name="VramClockText" Text="—" Style="{StaticResource MetricValueStyle}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1">
-                            <TextBlock Text="{l:Str Key=dashboard.hotspot}" Style="{StaticResource MetricLabelStyle}" />
-                            <TextBlock x:Name="HotspotText" Text="—" Style="{StaticResource MetricValueStyle}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="{l:Str Key=dashboard.memory_temp}" Style="{StaticResource MetricLabelStyle}" />
-                            <TextBlock x:Name="MemTempText" Text="—" Style="{StaticResource MetricValueStyle}" />
-                        </StackPanel>
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel Spacing="14">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{l:Str Key=dashboard.frametime}" Style="{StaticResource CardTitleStyle}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock x:Name="GameText" Grid.Column="1" FontSize="12" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                                <StackPanel x:Name="FrameStats" Grid.Column="2" Orientation="Horizontal" Spacing="14"
+                                            Visibility="Collapsed">
+                                    <TextBlock FontSize="13">
+                                        <Run x:Name="FpsRun" Text="—" FontFamily="{StaticResource RedlineDisplayFont}" />
+                                        <Run Text="FPS" Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                                    </TextBlock>
+                                    <TextBlock FontSize="13">
+                                        <Run x:Name="AvgRun" Text="—" FontFamily="{StaticResource RedlineDisplayFont}" />
+                                        <Run Text="ms" Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                                    </TextBlock>
+                                    <TextBlock FontSize="13">
+                                        <Run x:Name="LowRun" Text="—" FontFamily="{StaticResource RedlineDisplayFont}" />
+                                        <Run Text="1% low" Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                                    </TextBlock>
+                                </StackPanel>
+                            </Grid>
 
-                        <StackPanel Grid.Column="3">
-                            <TextBlock Text="{l:Str Key=dashboard.fan}" Style="{StaticResource MetricLabelStyle}" />
-                            <TextBlock x:Name="FanText" Text="—" Style="{StaticResource MetricValueStyle}" />
+                            <!-- The latest frames, newest on the right: spikes are stutter. -->
+                            <Border Style="{StaticResource InsetBorderStyle}" Height="160">
+                                <Grid>
+                                    <c:Sparkline x:Name="FrameGraph" Height="Auto" VerticalAlignment="Stretch" />
+                                    <!-- Without the helper there is nothing to draw. -->
+                                    <StackPanel x:Name="FrametimeOff" Spacing="10" MaxWidth="420"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock x:Name="FrametimeOffText" Text="{l:Str Key=dashboard.frametime.off}"
+                                                   TextAlignment="Center" Style="{StaticResource SecondaryBodyStyle}" />
+                                        <Button x:Name="OpenOverlayButton" HorizontalAlignment="Center"
+                                                Content="{l:Str Key=dashboard.frametime.open_overlay}"
+                                                Click="OpenOverlay_Click" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{l:Str Key=dashboard.gpu_clock}" Style="{StaticResource MetricLabelStyle}" />
+                                    <TextBlock x:Name="ClockText" Text="—" FontSize="15" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Text="VRAM" Style="{StaticResource MetricLabelStyle}" />
+                                    <TextBlock x:Name="VramText" Text="—" FontSize="15" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <!-- Through PawnIO, read by the advanced measurements helper. -->
+                                <StackPanel x:Name="CpuPanel" Grid.Column="2" Spacing="2">
+                                    <TextBlock Text="CPU" Style="{StaticResource MetricLabelStyle}" />
+                                    <TextBlock x:Name="CpuText" Text="—" FontSize="15" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="3" Spacing="2">
+                                    <TextBlock Text="RAM" Style="{StaticResource MetricLabelStyle}" />
+                                    <TextBlock x:Name="RamText" Text="—" FontSize="15" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
-                        <StackPanel Grid.Row="1">
-                            <TextBlock Text="{l:Str Key=dashboard.vram_used}" Style="{StaticResource MetricLabelStyle}" />
-                            <TextBlock x:Name="VramText" Text="—" Style="{StaticResource MetricValueStyle}" />
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="1">
-                            <TextBlock Text="{l:Str Key=dashboard.voltage}" Style="{StaticResource MetricLabelStyle}" />
-                            <TextBlock x:Name="VoltageText" Text="—" Style="{StaticResource MetricValueStyle}" />
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="2">
-                            <TextBlock Text="{l:Str Key=dashboard.tuning}" Style="{StaticResource MetricLabelStyle}" />
-                            <TextBlock x:Name="TuningText" Text="—" Style="{StaticResource MetricValueStyle}" />
-                        </StackPanel>
-                        <!-- Through PawnIO, read by the advanced measurements helper. -->
-                        <StackPanel x:Name="CpuTempPanel" Grid.Row="1" Grid.Column="3">
-                            <TextBlock Text="{l:Str Key=dashboard.cpu_temp}" Style="{StaticResource MetricLabelStyle}" />
-                            <TextBlock x:Name="CpuTempText" Text="—" Style="{StaticResource MetricValueStyle}" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" Spacing="16">
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="{l:Str Key=dashboard.features}" Style="{StaticResource CardTitleStyle}" />
+                                <!-- Pills, filled in from code; they wrap with the width. -->
+                                <c:WrapFlowPanel x:Name="FeaturePills" />
+                                <TextBlock x:Name="FeaturesNone" Text="{l:Str Key=dashboard.features.none}"
+                                           Visibility="Collapsed" Style="{StaticResource SecondaryCaptionStyle}" />
+                                <HyperlinkButton Content="{l:Str Key=dashboard.open_graphics}" Padding="0"
+                                                 Click="OpenGraphics_Click" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock x:Name="ProfileTitle" Style="{StaticResource CardTitleStyle}" />
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{l:Str Key=dashboard.voltage}" FontSize="13"
+                                               Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                                    <TextBlock x:Name="ProfileVoltage" Grid.Column="1" Text="—" FontSize="13" />
+                                </Grid>
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{l:Str Key=dashboard.max_freq}" FontSize="13"
+                                               Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                                    <TextBlock x:Name="ProfileMaxFreq" Grid.Column="1" Text="—" FontSize="13" />
+                                </Grid>
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{l:Str Key=dashboard.fan}" FontSize="13"
+                                               Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                                    <TextBlock x:Name="ProfileFan" Grid.Column="1" Text="—" FontSize="13" />
+                                </Grid>
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{l:Str Key=dashboard.startup}" FontSize="13"
+                                               Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                                    <TextBlock x:Name="ProfileStartup" Grid.Column="1" Text="—" FontSize="13" />
+                                </Grid>
+                                <HyperlinkButton Content="{l:Str Key=dashboard.edit_tuning}" Padding="0" Margin="0,4,0,0"
+                                                 Click="OpenTuning_Click" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
             </StackPanel>
         </c:ContentColumn>
     </ScrollViewer>
