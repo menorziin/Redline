@@ -14,27 +14,34 @@
 
         <!-- Outside the scroll area so the result of a change is visible
              wherever the user scrolled to. -->
-        <c:ContentColumn MaxContentWidth="900">
-            <InfoBar x:Name="StatusBar" IsClosable="True" Margin="32,12,32,0" />
+        <c:ContentColumn MaxContentWidth="1100">
+            <InfoBar x:Name="StatusBar" IsClosable="True" Margin="36,12,36,0" />
         </c:ContentColumn>
 
-    <ScrollViewer Grid.Row="1">
-        <!-- Centers the content and caps its width (see ContentColumn). -->
-        <c:ContentColumn MaxContentWidth="900">
-            <StackPanel Padding="32,24" Spacing="16">
-                <StackPanel Spacing="2">
-                    <TextBlock Text="{l:Str Key=display.title}" Style="{StaticResource TitleTextBlockStyle}" />
-                    <TextBlock Text="{l:Str Key=display.subtitle}" Style="{StaticResource SecondaryBodyStyle}" />
+        <ScrollViewer Grid.Row="1">
+            <!-- Centers the content and caps its width (see ContentColumn). -->
+            <c:ContentColumn MaxContentWidth="1100">
+                <StackPanel Padding="36,28" Spacing="20">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="4" VerticalAlignment="Bottom">
+                            <TextBlock Text="{l:Str Key=display.title}" Style="{StaticResource PageTitleStyle}" />
+                            <TextBlock Text="{l:Str Key=display.subtitle}" Style="{StaticResource PageSubtitleStyle}" />
+                            <TextBlock x:Name="DisplayLine" Style="{StaticResource PageSubtitleStyle}"
+                                       Foreground="{StaticResource RedlineTextTertiaryBrush}" />
+                        </StackPanel>
+                        <ComboBox x:Name="DisplayBox" Grid.Column="1" MinWidth="260" MaxWidth="380"
+                                  VerticalAlignment="Bottom"
+                                  SelectionChanged="DisplayBox_SelectionChanged" />
+                    </Grid>
+
+                    <!-- Filled from code for the selected display. -->
+                    <StackPanel x:Name="Sections" Spacing="20" />
                 </StackPanel>
-
-                <ComboBox x:Name="DisplayBox" Header="{l:Str Key=display.monitor}" MinWidth="320"
-                          SelectionChanged="DisplayBox_SelectionChanged" />
-                <TextBlock x:Name="DisplayLine" Style="{StaticResource SecondaryBodyStyle}" />
-
-                <!-- Filled from code for the selected display. -->
-                <StackPanel x:Name="Sections" Spacing="24" />
-            </StackPanel>
-        </c:ContentColumn>
-    </ScrollViewer>
+            </c:ContentColumn>
+        </ScrollViewer>
     </Grid>
 </Page>

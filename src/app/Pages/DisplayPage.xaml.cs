@@ -27,7 +27,7 @@ public sealed partial class DisplayPage : Page
         public required DisplayToggle Toggle;
         public required ToggleSwitch Switch;
         public required TextBlock Status;
-        // The card, or the line inside another card, that holds the switch.
+        // The row, or the line inside another row, that holds the switch.
         public FrameworkElement? Card;
         public FrameworkElement? Child;
     }
@@ -36,12 +36,21 @@ public sealed partial class DisplayPage : Page
     {
         public required DisplayChoice Choice;
         public required ComboBox Box;
-        public required Border Card;
+        public required FrameworkElement Card;
         public readonly List<int> Values = [];
+    }
+
+    // The rows of one card (or of the Advanced group) and the hairlines
+    // between them.
+    private sealed class RowGroup
+    {
+        public FrameworkElement? Container;
+        public readonly List<(Border Divider, FrameworkElement Row)> Rows = [];
     }
 
     private readonly List<ToggleRow> _toggles = [];
     private readonly List<ChoiceRow> _choices = [];
+    private readonly List<RowGroup> _groups = [];
     private readonly List<(DisplayColor Color, Slider Slider)> _colors = [];
     private Expander? _colorCard;
     private readonly DispatcherQueueTimer _colorTimer;
@@ -63,6 +72,7 @@ public sealed partial class DisplayPage : Page
         _watchTimer = DispatcherQueue.CreateTimer();
         _watchTimer.Interval = TimeSpan.FromSeconds(2);
         _watchTimer.Tick += (_, _) => WatchDisplays();
+        AutomationProperties.SetName(DisplayBox, Loc.Get("display.monitor"));
         Build();
     }
 
@@ -224,56 +234,92 @@ public sealed partial class DisplayPage : Page
     private void Build()
     {
         Sections.Children.Add(Section("display.section.sync",
-            ToggleCard(DisplayToggle.FreeSync, "freesync"),
-            ToggleCard(DisplayToggle.FreeSyncColorAccuracy, "freesync_color"),
-            ToggleCard(DisplayToggle.DynamicRefresh, "dynamic_refresh")));
+            RowCard(
+                ToggleItem(DisplayToggle.FreeSync, "freesync"),
+                ToggleItem(DisplayToggle.FreeSyncColorAccuracy, "freesync_color"),
+                ToggleItem(DisplayToggle.DynamicRefresh, "dynamic_refresh"))));
 
         // The scaling mode and integer scaling only work with GPU scaling
-        // on, so they show inside its card while it is.
-        var gpuScalingOptions = new StackPanel { Spacing = 8 };
+        // on, so they show in a well under its switch while it is.
+        var gpuScalingOptions = new StackPanel { Spacing = 12 };
         gpuScalingOptions.Children.Add(ChoiceBox(DisplayChoice.ScalingMode));
         gpuScalingOptions.Children.Add(ToggleLine(DisplayToggle.IntegerScaling, "integer_scaling"));
+        var gpuScalingWell = new Border
+        {
+            Style = (Style)Application.Current.Resources["InsetBorderStyle"],
+            Padding = new Thickness(14, 12, 14, 12),
+            Child = gpuScalingOptions,
+        };
         Sections.Children.Add(Section("display.section.scaling",
-            ToggleCard(DisplayToggle.GpuScaling, "gpu_scaling", gpuScalingOptions),
-            ToggleCard(DisplayToggle.Vsr, "vsr")));
+            RowCard(
+                ToggleItem(DisplayToggle.GpuScaling, "gpu_scaling", gpuScalingWell),
+                ToggleItem(DisplayToggle.Vsr, "vsr"))));
 
         _colorCard = ColorCard();
         Sections.Children.Add(Section("display.section.color",
-            ChoiceCard(DisplayChoice.ColorDepth, "color_depth"),
-            ChoiceCard(DisplayChoice.PixelFormat, "pixel_format"),
+            RowCard(
+                ChoiceItem(DisplayChoice.ColorDepth, "color_depth"),
+                ChoiceItem(DisplayChoice.PixelFormat, "pixel_format")),
             _colorCard));
 
         // Settings few people should touch go in a collapsed group at the end.
-        var advanced = new StackPanel { Spacing = 8 };
-        advanced.Children.Add(ToggleCard(DisplayToggle.Hdcp, "hdcp"));
-        Sections.Children.Add(new Expander
+        var advancedGroup = new RowGroup();
+        var advanced = new Expander
         {
             Header = Loc.Get("display.section.advanced"),
-            Content = advanced,
+            Content = Rows(advancedGroup, ToggleItem(DisplayToggle.Hdcp, "hdcp")),
             IsExpanded = false,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        });
+            // Rounded like the cards it sits with.
+            CornerRadius = new CornerRadius(14),
+        };
+        advancedGroup.Container = advanced;
+        Sections.Children.Add(advanced);
     }
 
-    private static StackPanel Section(string titleKey, params FrameworkElement[] cards)
+    // A small label over the section's card (and the custom color group).
+    private static StackPanel Section(string titleKey, params FrameworkElement[] parts)
     {
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(new TextBlock
         {
             Text = Loc.Get(titleKey),
-            Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
+            Style = (Style)Application.Current.Resources["SectionLabelStyle"],
+            Margin = new Thickness(4, 0, 0, 0),
         });
-        foreach (var card in cards)
-            panel.Children.Add(card);
+        foreach (var part in parts)
+            panel.Children.Add(part);
         return panel;
     }
 
-    private static Border Card(UIElement child) => new()
+    // One card with the section's options as rows, split by hairlines.
+    private Border RowCard(params FrameworkElement[] rows)
     {
-        Style = (Style)Application.Current.Resources["CardBorderStyle"],
-        Child = child,
-    };
+        var group = new RowGroup();
+        var card = new Border
+        {
+            Style = (Style)Application.Current.Resources["CardBorderStyle"],
+            Padding = new Thickness(20, 4, 20, 4),
+            Child = Rows(group, rows),
+        };
+        group.Container = card;
+        return card;
+    }
+
+    private StackPanel Rows(RowGroup group, params FrameworkElement[] rows)
+    {
+        var panel = new StackPanel();
+        foreach (var row in rows)
+        {
+            var divider = new Border { Style = (Style)Application.Current.Resources["RowDividerStyle"] };
+            panel.Children.Add(divider);
+            panel.Children.Add(row);
+            group.Rows.Add((divider, row));
+        }
+        _groups.Add(group);
+        return panel;
+    }
 
     private static (StackPanel Text, TextBlock Status) Header(string key)
     {
@@ -282,6 +328,7 @@ public sealed partial class DisplayPage : Page
         {
             Text = Loc.Get($"display.{key}"),
             Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            TextWrapping = TextWrapping.Wrap,
         });
         text.Children.Add(new TextBlock
         {
@@ -308,7 +355,9 @@ public sealed partial class DisplayPage : Page
         return grid;
     }
 
-    private Border ToggleCard(DisplayToggle toggle, string key, FrameworkElement? child = null)
+    // A row of a card: title and description on the left, the switch on
+    // the right, and what depends on the switch under them.
+    private StackPanel ToggleItem(DisplayToggle toggle, string key, FrameworkElement? child = null)
     {
         var (text, status) = Header(key);
         var sw = new ToggleSwitch { OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
@@ -317,17 +366,16 @@ public sealed partial class DisplayPage : Page
         sw.Toggled += (_, _) => OnToggled(row);
         _toggles.Add(row);
 
-        var content = new StackPanel { Spacing = 8 };
+        var content = new StackPanel { Spacing = 12, Padding = new Thickness(0, 14, 0, 14) };
         content.Children.Add(TwoColumns(text, sw));
         if (child is not null)
             content.Children.Add(child);
-        var card = Card(content);
-        row.Card = card;
-        return card;
+        row.Card = content;
+        return content;
     }
 
-    // A switch on its own line inside another card, for an option that
-    // depends on that card's switch.
+    // A switch on its own line inside another row, for an option that
+    // depends on that row's switch.
     private FrameworkElement ToggleLine(DisplayToggle toggle, string key)
     {
         var (text, status) = Header(key);
@@ -338,7 +386,6 @@ public sealed partial class DisplayPage : Page
         _toggles.Add(row);
 
         var line = TwoColumns(text, sw);
-        line.Margin = new Thickness(0, 4, 0, 0);
         row.Card = line;
         return line;
     }
@@ -352,16 +399,17 @@ public sealed partial class DisplayPage : Page
         return box;
     }
 
-    private Border ChoiceCard(DisplayChoice choice, string key)
+    private Grid ChoiceItem(DisplayChoice choice, string key)
     {
         var (text, _) = Header(key);
         var box = new ComboBox { MinWidth = 200, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(box, Loc.Get($"display.{key}"));
-        var card = Card(TwoColumns(text, box));
-        var row = new ChoiceRow { Choice = choice, Box = box, Card = card };
+        var line = TwoColumns(text, box);
+        line.Padding = new Thickness(0, 14, 0, 14);
+        var row = new ChoiceRow { Choice = choice, Box = box, Card = line };
         box.SelectionChanged += (_, _) => OnChoiceChanged(row);
         _choices.Add(row);
-        return card;
+        return line;
     }
 
     // Few people change these, so they start folded away like the advanced
@@ -389,6 +437,8 @@ public sealed partial class DisplayPage : Page
             IsExpanded = false,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            // Rounded like the cards it sits with.
+            CornerRadius = new CornerRadius(14),
         };
     }
 
@@ -445,22 +495,31 @@ public sealed partial class DisplayPage : Page
             row.Child.Visibility = state.Supported && state.Enabled ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    // A section whose cards are all hidden goes away with its title.
+    // Hidden rows take their hairline with them, a card whose rows are all
+    // hidden goes away, and so does a section with nothing left but its
+    // label.
     private void HideEmptySections()
     {
+        foreach (var group in _groups)
+        {
+            bool any = false;
+            foreach (var (divider, row) in group.Rows)
+            {
+                bool visible = row.Visibility == Visibility.Visible;
+                // The first row shown has no line above it.
+                divider.Visibility = visible && any ? Visibility.Visible : Visibility.Collapsed;
+                any |= visible;
+            }
+            if (group.Container is not null)
+                group.Container.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        }
         foreach (var child in Sections.Children)
         {
-            var cards = child switch
-            {
-                StackPanel section => section.Children,
-                Expander { Content: StackPanel inner } => inner.Children,
-                _ => null,
-            };
-            if (cards is null)
+            if (child is not StackPanel section)
                 continue;
-            // Everything but the section's title is a card.
-            bool any = cards.OfType<FrameworkElement>().Any(c => c is not TextBlock && c.Visibility == Visibility.Visible);
-            child.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+            // Everything but the section's label is a card or a group.
+            bool any = section.Children.OfType<FrameworkElement>().Any(c => c is not TextBlock && c.Visibility == Visibility.Visible);
+            section.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
