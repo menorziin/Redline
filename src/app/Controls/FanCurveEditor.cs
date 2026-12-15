@@ -14,15 +14,20 @@ namespace Redline.Controls;
 // Fan curve as a graph: temperature on X, fan speed on Y, with draggable
 // points. Points keep the same rules the number boxes enforce: each
 // temperature is above the previous one and each speed is not below it.
+//
+// Compact and read-only, it is the small preview on the Tuning page's
+// Performance tab: no labels, small points, nothing to drag.
 public sealed partial class FanCurveEditor : Grid
 {
-    private const double Left = 44;   // room for the speed labels
-    private const double Bottom = 26; // room for the temperature labels
-    private const double Top = 10;
-    private const double Right = 14;
-    private const double PointSize = 14;
+    private double Left => _compact ? 8 : 44;    // room for the speed labels
+    private double Bottom => _compact ? 8 : 26;  // room for the temperature labels
+    private double Top => _compact ? 8 : 10;
+    private double Right => _compact ? 8 : 14;
+    private double PointSize => _compact ? 8 : 14;
 
     private static readonly Color Accent = Color.FromArgb(0xFF, 0xE5, 0x34, 0x2B);
+    // RedlineInfoBrush: the live temperature line.
+    private static readonly Color Live = Color.FromArgb(0xFF, 0x5B, 0x8C, 0xFF);
 
     private readonly Canvas _canvas = new();
     private readonly Polyline _line = new() { StrokeThickness = 2.5 };
@@ -33,17 +38,58 @@ public sealed partial class FanCurveEditor : Grid
     private IntRange _temp = new(25, 100, 1);
     private IntRange _speed = new(0, 100, 1);
     private int _dragging = -1;
+    private bool _compact;
+    private bool _readOnly;
+    private double? _liveTemp;
+    private readonly Line _liveLine = new() { StrokeThickness = 1.5, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _liveLabel = new() { FontSize = 11, Visibility = Visibility.Collapsed };
 
     // Raised while dragging, with the index of the point that moved.
     public event EventHandler<int>? PointChanged;
 
     public IReadOnlyList<(int Temp, int Speed)> Points => _points;
 
+    // No labels and smaller points, for a preview.
+    public bool Compact
+    {
+        get => _compact;
+        set
+        {
+            _compact = value;
+            Redraw();
+        }
+    }
+
+    // Shows the curve only: the points cannot be dragged.
+    public bool IsReadOnly
+    {
+        get => _readOnly;
+        set
+        {
+            _readOnly = value;
+            IsHitTestVisible = !value;
+        }
+    }
+
+    // The temperature the GPU is at now (°C), drawn as a dashed line across
+    // the curve; null hides it.
+    public double? LiveTemperature
+    {
+        get => _liveTemp;
+        set
+        {
+            _liveTemp = value;
+            Redraw();
+        }
+    }
+
     public FanCurveEditor()
     {
         Height = 240;
         Children.Add(_canvas);
         _canvas.Children.Add(_fill);
+        _canvas.Children.Add(_liveLine);
+        _canvas.Children.Add(_liveLabel);
         _canvas.Children.Add(_line);
         SizeChanged += (_, _) => Redraw();
         ActualThemeChanged += (_, _) => Redraw();
@@ -117,18 +163,47 @@ public sealed partial class FanCurveEditor : Grid
 
         Rect r = Plot;
         // Speed lines every 20 %, temperature lines every 10 °C.
-        for (int s = 0; s <= 100; s += 20)
+        for (int s = 0; s <= 100; s += _compact ? 25 : 20)
         {
             double y = ToScreen(_temp.Min, s).Y;
+            if (_compact && (s == 0 || s == 100))
+                continue; // the well's own edges
             AddGrid(new Line { X1 = r.Left, X2 = r.Right, Y1 = y, Y2 = y, Stroke = gridBrush, StrokeThickness = 1 });
-            AddLabel($"{s}%", 0, y - 8, labelBrush, Left - 8, TextAlignment.Right);
+            if (!_compact)
+                AddLabel($"{s}%", 0, y - 8, labelBrush, Left - 8, TextAlignment.Right);
         }
         int firstTemp = (int)Math.Ceiling(_temp.Min / 10.0) * 10;
-        for (int t = firstTemp; t <= _temp.Max; t += 10)
+        for (int t = firstTemp; !_compact && t <= _temp.Max; t += 10)
         {
             double x = ToScreen(t, 0).X;
             AddGrid(new Line { X1 = x, X2 = x, Y1 = r.Top, Y2 = r.Bottom, Stroke = gridBrush, StrokeThickness = 1 });
             AddLabel($"{t}°", x - 20, r.Bottom + 4, labelBrush, 40, TextAlignment.Center);
+        }
+
+        // Where the GPU is now: the driver's curve follows this reading.
+        if (_liveTemp is double live)
+        {
+            double span = Math.Max(_temp.Max - _temp.Min, 1);
+            double x = r.X + Math.Clamp((live - _temp.Min) / span, 0, 1) * r.Width;
+            var liveBrush = new SolidColorBrush(Live);
+            _liveLine.X1 = x;
+            _liveLine.X2 = x;
+            _liveLine.Y1 = r.Top;
+            _liveLine.Y2 = r.Bottom;
+            _liveLine.Stroke = liveBrush;
+            _liveLine.StrokeDashArray = new DoubleCollection { 3, 3 };
+            _liveLine.Visibility = Visibility.Visible;
+            _liveLabel.Text = $"{live:0} °C";
+            _liveLabel.Foreground = liveBrush;
+            // Next to the line, on whichever side has room.
+            Canvas.SetLeft(_liveLabel, x + 48 > r.Right ? x - 44 : x + 4);
+            Canvas.SetTop(_liveLabel, r.Top);
+            _liveLabel.Visibility = _compact ? Visibility.Collapsed : Visibility.Visible;
+        }
+        else
+        {
+            _liveLine.Visibility = Visibility.Collapsed;
+            _liveLabel.Visibility = Visibility.Collapsed;
         }
 
         // Curve: flat before the first point and after the last one, which is
@@ -147,6 +222,7 @@ public sealed partial class FanCurveEditor : Grid
             fill.Add(new Point(r.Left, r.Bottom));
         }
         _line.Points = line;
+        _line.StrokeThickness = _compact ? 2 : 2.5;
         _line.Stroke = new SolidColorBrush(Accent);
         _fill.Points = fill;
         _fill.Fill = new SolidColorBrush(Color.FromArgb(0x30, Accent.R, Accent.G, Accent.B));
@@ -156,8 +232,20 @@ public sealed partial class FanCurveEditor : Grid
         {
             Point p = ToScreen(_points[i].Temp, _points[i].Speed);
             Ellipse dot = _dots[i];
-            dot.Fill = i == _dragging ? new SolidColorBrush(Accent) : dotFill;
-            dot.Stroke = new SolidColorBrush(Accent);
+            dot.Width = PointSize;
+            dot.Height = PointSize;
+            if (_compact)
+            {
+                // Plain light dots, as small as the line allows.
+                dot.Fill = new SolidColorBrush(Color.FromArgb(0xFF, 0xF2, 0xF2, 0xF3));
+                dot.StrokeThickness = 0;
+            }
+            else
+            {
+                dot.Fill = i == _dragging ? new SolidColorBrush(Accent) : dotFill;
+                dot.Stroke = new SolidColorBrush(Accent);
+                dot.StrokeThickness = 2;
+            }
             Canvas.SetLeft(dot, p.X - PointSize / 2);
             Canvas.SetTop(dot, p.Y - PointSize / 2);
             ToolTipService.SetToolTip(dot, $"{_points[i].Temp} °C · {_points[i].Speed}%");

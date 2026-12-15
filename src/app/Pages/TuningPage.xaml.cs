@@ -1,8 +1,11 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Redline.Localization;
 using Redline.Native;
@@ -23,7 +26,10 @@ public sealed partial class TuningPage : Page
         (Preset.Rage, "rage", Loc.Get("preset.rage")),
     ];
 
-    private readonly List<(Preset Preset, string Key)> _availablePresets = [];
+    private readonly List<(Preset Preset, string Key, string Label)> _availablePresets = [];
+    // The mode segments in the header: one per entry of _availablePresets,
+    // in the same order, then "My tuning" (custom).
+    private readonly List<RadioButton> _presetButtons = [];
     private readonly List<(NumberBox Temp, NumberBox Speed)> _fanRows = [];
     private bool _gfxSupported;
     private GfxInfo? _gfx;
@@ -48,6 +54,10 @@ public sealed partial class TuningPage : Page
         foreach (int m in StressMinutes)
             StressDuration.Items.Add(Loc.Format(m == 1 ? "stress.minute" : "stress.minutes", m));
         StressDuration.SelectedIndex = 2;
+        AutomationProperties.SetName(ModePanel, Loc.Get("tuning.mode"));
+        // The Performance tab's preview of the curve: look, don't touch.
+        FanPreview.Compact = true;
+        FanPreview.IsReadOnly = true;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -56,6 +66,12 @@ public sealed partial class TuningPage : Page
         bool stress = Gpu.IsStressTestSupported();
         StressCard.Visibility = stress ? Visibility.Visible : Visibility.Collapsed;
         TestTab.Visibility = stress ? Visibility.Visible : Visibility.Collapsed;
+        StabilityCard.Visibility = stress ? Visibility.Visible : Visibility.Collapsed;
+        ShowLastStress();
+        // The fan graphs mark where the GPU is now.
+        MetricsHistory.Updated -= Metrics_Updated;
+        MetricsHistory.Updated += Metrics_Updated;
+        UpdateLiveTemperature();
         _stress ??= StressSession.Load();
         if (_stress is { Pid: 0 })
         {
@@ -68,7 +84,11 @@ public sealed partial class TuningPage : Page
         UpdateStress();
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e) => _stressTimer.Stop();
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        _stressTimer.Stop();
+        MetricsHistory.Updated -= Metrics_Updated;
+    }
 
     private async void Stress_Click(object sender, RoutedEventArgs e)
     {
@@ -129,9 +149,12 @@ public sealed partial class TuningPage : Page
         _stressTimer.Stop();
         if (_stress is null)
             return;
+        int seconds = _stress.Seconds;
         // The helper keeps the screen on itself; this one only reports.
         StressSession.Clear();
         _stress = null;
+        if (outcome is StressOutcome.Passed or StressOutcome.Failed)
+            SaveStressResult(outcome == StressOutcome.Passed, seconds);
         switch (outcome)
         {
             case StressOutcome.Passed:
@@ -157,9 +180,87 @@ public sealed partial class TuningPage : Page
         StressResult.IsOpen = true;
     }
 
+    // Keeps how the last finished test went, with the voltage and clock
+    // offsets the GPU had then, for the Stability card and the Test tab.
+    private void SaveStressResult(bool passed, int seconds)
+    {
+        // Read again first: the quick panel may have saved settings since.
+        AppSettings.Load();
+        AppSettings s = AppSettings.Current;
+        s.LastStressPassed = passed;
+        s.LastStressMinutes = Math.Max(1, (int)Math.Round(seconds / 60.0));
+        s.LastStressAt = DateTime.UtcNow;
+        s.LastStressVoltageMv = null;
+        s.LastStressFreqMhz = null;
+        if (Gpu.Gfx() is { } g)
+        {
+            // Only offsets: an absolute value says little without its default.
+            if (g.Valid.HasFlag(GfxFlags.Voltage) && g.Voltage.Min < 0)
+                s.LastStressVoltageMv = g.VoltageValue;
+            if (g.Valid.HasFlag(GfxFlags.MaxFreq) && g.MaxFreq.Min < 0)
+                s.LastStressFreqMhz = g.MaxFreqValue;
+        }
+        AppSettings.Save();
+        ShowLastStress();
+    }
+
+    private void ShowLastStress()
+    {
+        FillLastStress(StabilityLastText);
+        FillLastStress(TestLastText);
+    }
+
+    // "Last test: passed · 10 min · −20 mV", or "No test yet".
+    private static void FillLastStress(TextBlock text)
+    {
+        AppSettings s = AppSettings.Current;
+        text.Inlines.Clear();
+        ToolTipService.SetToolTip(text, null);
+        if (s.LastStressPassed is not bool passed)
+        {
+            text.Foreground = Res("RedlineTextSecondaryBrush");
+            text.Inlines.Add(new Run { Text = Loc.Get("tuning.stress_last.none") });
+            return;
+        }
+        text.Foreground = Res("RedlineTextBrush");
+        text.Inlines.Add(new Run { Text = Loc.Get("tuning.stress_last") + " " });
+        text.Inlines.Add(new Run
+        {
+            Text = Loc.Get(passed ? "tuning.stress_last.passed" : "tuning.stress_last.failed"),
+            Foreground = Res(passed ? "RedlineGoodTextBrush" : "RedlineAccentTextBrush"),
+        });
+        string details = "";
+        if (s.LastStressMinutes is int minutes)
+            details += " · " + Loc.Format("tuning.stress_last.minutes", minutes);
+        if (s.LastStressVoltageMv is int mv && mv != 0)
+            details += $" · {Signed(mv, true)} mV";
+        if (s.LastStressFreqMhz is int mhz && mhz != 0)
+            details += $" · {Signed(mhz, true)} MHz";
+        if (details.Length > 0)
+            text.Inlines.Add(new Run { Text = details });
+        if (s.LastStressAt is DateTime at)
+            ToolTipService.SetToolTip(text, at.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
+    }
+
+    private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
+
+    // −20, +100, 0: a real minus sign, and a plus on offsets.
+    private static string Signed(int value, bool signed) =>
+        value < 0 ? "\u2212" + (-value).ToString(CultureInfo.CurrentCulture)
+        : signed && value > 0 ? "+" + value.ToString(CultureInfo.CurrentCulture)
+        : value.ToString(CultureInfo.CurrentCulture);
+
+    private void OpenTest_Click(object sender, RoutedEventArgs e) => Tabs.SelectedItem = TestTab;
+
+    private void EditCurve_Click(object sender, RoutedEventArgs e) => Tabs.SelectedItem = FanTab;
+
     // Pending-changes tracking: the profile the controls describe is
-    // compared with the one last loaded or applied.
+    // compared with the one last loaded or applied. Next to it, the parts
+    // of that state the action bar counts changes in.
     private string? _baseline;
+    private string? _baselinePreset;   // preset key, null for My tuning
+    private Profile? _baselineCustom;  // the manual values, whatever the mode
+    private bool _baselineApplyOnStartup;
     private bool _loading;
 
     private string Snapshot() => JsonSerializer.Serialize(BuildProfile(), ProfileJsonContext.Default.Profile);
@@ -173,13 +274,76 @@ public sealed partial class TuningPage : Page
         bool dirty = Snapshot() != _baseline;
         ApplyButton.IsEnabled = dirty;
         DiscardButton.IsEnabled = dirty;
+        ShowPending(dirty ? Math.Max(CountChanges(), 1) : 0);
     }
 
     private void ResetBaseline()
     {
         _baseline = Snapshot();
+        _baselinePreset = SelectedPresetKey();
+        _baselineCustom = BuildProfile(forceCustom: true);
+        _baselineApplyOnStartup = ApplyOnStartupBox.IsChecked == true;
         ApplyButton.IsEnabled = false;
         DiscardButton.IsEnabled = false;
+        ShowPending(0);
+    }
+
+    // How many groups of settings differ from the baseline: the mode, GPU
+    // clock, voltage, power, memory clock, memory timing, fan curve, Zero
+    // RPM, hysteresis and applying at startup. Manual values only count in
+    // My tuning; a preset leaves them alone.
+    private int CountChanges()
+    {
+        int count = 0;
+        string? preset = SelectedPresetKey();
+        if (preset != _baselinePreset)
+            count++;
+        if ((ApplyOnStartupBox.IsChecked == true) != _baselineApplyOnStartup)
+            count++;
+        if (preset is null && _baselineCustom is { } baseline)
+        {
+            TuningSection now = BuildProfile(forceCustom: true).Tuning;
+            TuningSection was = baseline.Tuning;
+            if (now.Gfx?.MinMhz != was.Gfx?.MinMhz || now.Gfx?.MaxMhz != was.Gfx?.MaxMhz)
+                count++;
+            if (now.Gfx?.VoltageMv != was.Gfx?.VoltageMv)
+                count++;
+            if (now.PowerLimit != was.PowerLimit)
+                count++;
+            if (now.Vram?.MaxMhz != was.Vram?.MaxMhz)
+                count++;
+            if (now.Vram?.Timing != was.Vram?.Timing)
+                count++;
+            if (!SameCurve(now.Fan?.Curve, was.Fan?.Curve))
+                count++;
+            if (now.Fan?.ZeroRpm != was.Fan?.ZeroRpm)
+                count++;
+            // Hysteresis comes and goes with the curve: only a change made
+            // while the curve stays on counts on its own.
+            if (now.Fan?.Curve is not null && was.Fan?.Curve is not null && now.Fan.Hysteresis != was.Fan.Hysteresis)
+                count++;
+        }
+        return count;
+    }
+
+    private static bool SameCurve(List<FanPointEntry>? a, List<FanPointEntry>? b)
+    {
+        if (a is null || b is null)
+            return a is null && b is null;
+        if (a.Count != b.Count)
+            return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Temp != b[i].Temp || a[i].Speed != b[i].Speed)
+                return false;
+        }
+        return true;
+    }
+
+    private void ShowPending(int count)
+    {
+        PendingText.Text = count == 1 ? Loc.Get("tuning.pending.one") : Loc.Format("tuning.pending.many", count);
+        PendingText.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Load()
@@ -195,6 +359,8 @@ public sealed partial class TuningPage : Page
         }
         if (Gpu.IsReady)
             ResetBaseline();
+        UpdateFanSummary();
+        LayoutHeader();
     }
 
     private void LoadControls()
@@ -209,25 +375,25 @@ public sealed partial class TuningPage : Page
         Profile? profile = ProfileStore.Load();
         _saved = profile;
 
-        // Presets
+        // Presets: the header's segments are built at the end, with the mode.
         _availablePresets.Clear();
-        PresetBox.Items.Clear();
         foreach (var (preset, key, label) in Presets)
         {
-            if (!Gpu.IsPresetSupported(preset))
-                continue;
-            _availablePresets.Add((preset, key));
-            PresetBox.Items.Add(label);
+            if (Gpu.IsPresetSupported(preset))
+                _availablePresets.Add((preset, key, label));
         }
         Preset current = Gpu.CurrentPreset();
         int presetIndex = _availablePresets.FindIndex(p => p.Preset == current);
-        PresetBox.SelectedIndex = presetIndex >= 0 ? presetIndex : 0;
+        if (presetIndex < 0 && profile?.Tuning.Preset is { } savedPreset)
+            presetIndex = _availablePresets.FindIndex(p => p.Key == savedPreset);
+        if (presetIndex < 0)
+            presetIndex = 0;
 
         // GPU clock and voltage: each slider stands on its own.
         _gfx = Gpu.Gfx();
         GfxFlags gfxValid = _gfx?.Valid ?? 0;
         _gfxSupported = gfxValid != 0;
-        Show(GfxPanel, _gfxSupported);
+        GfxPanel.Visibility = _gfxSupported ? Visibility.Visible : Visibility.Collapsed;
         if (_gfx is { } g)
         {
             // Newer GPUs (RDNA 3/4) expose offsets instead of absolute
@@ -247,7 +413,7 @@ public sealed partial class TuningPage : Page
         // own like the GPU sliders.
         _vram = Gpu.Vram();
         VramFlags vramValid = _vram?.Valid ?? 0;
-        Show(VramPanel, vramValid != 0);
+        bool vramSupported = vramValid != 0;
         if (_vram is { } vr)
         {
             var vclock = IntRange.From(vr.MaxFreq);
@@ -268,20 +434,36 @@ public sealed partial class TuningPage : Page
             }
             VramTimingBox.Visibility = _vramTimings.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         }
+        // Clock and timing side by side; either one alone takes the width.
+        bool vramClockShown = VramClockRow.Visibility == Visibility.Visible;
+        bool vramTimingShown = VramTimingBox.Visibility == Visibility.Visible;
+        Grid.SetColumnSpan(VramClockRow, vramTimingShown ? 1 : 2);
+        Grid.SetColumn(VramTimingBox, vramClockShown ? 1 : 0);
+        Grid.SetColumnSpan(VramTimingBox, vramClockShown ? 1 : 2);
 
         // Power
         var powerRange = Gpu.PowerLimitRange();
         var power = Gpu.PowerLimit();
         _powerSupported = powerRange is not null && power is not null;
-        Show(PowerRow, _powerSupported);
+        PowerRow.Visibility = _powerSupported ? Visibility.Visible : Visibility.Collapsed;
         if (_powerSupported)
             SetupSlider(PowerSlider, true, powerRange!.Value, power!.Value, Loc.Get("tuning.power_limit"), "%", 0, signed: true);
+
+        // What this GPU can't change isn't shown: the section goes, and the
+        // whole card when nothing in it is left.
+        bool gpuSection = _gfxSupported || _powerSupported;
+        GpuSection.Visibility = gpuSection ? Visibility.Visible : Visibility.Collapsed;
+        VramSection.Visibility = vramSupported ? Visibility.Visible : Visibility.Collapsed;
+        MemoryDivider.Visibility = gpuSection && vramSupported ? Visibility.Visible : Visibility.Collapsed;
+        TuningCard.Visibility = gpuSection || vramSupported ? Visibility.Visible : Visibility.Collapsed;
 
         // Fans
         var fanRanges = Gpu.FanRanges();
         var curve = Gpu.FanCurve();
         _fanSupported = fanRanges is not null && curve is { Count: > 0 };
-        Show(FanPanel, _fanSupported);
+        FanPanel.Visibility = _fanSupported ? Visibility.Visible : Visibility.Collapsed;
+        FanCard.Visibility = _fanSupported ? Visibility.Visible : Visibility.Collapsed;
+        FanSummaryCard.Visibility = _fanSupported ? Visibility.Visible : Visibility.Collapsed;
         // Nothing to set on the fan: no tab for it either.
         FanTab.Visibility = _fanSupported ? Visibility.Visible : Visibility.Collapsed;
         // While the service holds the fan (hysteresis), the driver's curve
@@ -310,26 +492,94 @@ public sealed partial class TuningPage : Page
             : current != Preset.None;
         if (_availablePresets.Count == 0)
             presetMode = false;
-        ModeRadio.SelectedIndex = presetMode ? 0 : 1;
+        BuildModeBar(presetMode ? presetIndex : -1);
         UpdateMode();
 
         ApplyOnStartupBox.IsChecked = profile?.ApplyOnStartup ?? true;
     }
 
-    // What this GPU can't change isn't shown: the whole card goes, not just
-    // its controls.
-    private static void Show(FrameworkElement content, bool supported)
+    // The mode in the header: a segment per preset, then My tuning.
+    // selected is an index in _availablePresets, or -1 for My tuning.
+    private void BuildModeBar(int selected)
     {
-        var visibility = supported ? Visibility.Visible : Visibility.Collapsed;
-        content.Visibility = visibility;
-        if ((content.Parent as FrameworkElement)?.Parent is Border card)
-            card.Visibility = visibility;
+        ModePanel.Children.Clear();
+        _presetButtons.Clear();
+        foreach (var (_, _, label) in _availablePresets)
+            _presetButtons.Add(AddModeButton(label));
+        RadioButton custom = AddModeButton(Loc.Get("tuning.mode.custom"));
+        // Checked once all of them are in the group.
+        if (selected >= 0 && selected < _presetButtons.Count)
+            _presetButtons[selected].IsChecked = true;
+        else
+            custom.IsChecked = true;
     }
 
-    // Sliders show their current value in the header, plus the factory
-    // default when the driver reports one.
-    // Each slider has a number box next to it for exact values (undervolting
-    // in 5 mV steps by dragging is no fun). The two are kept in sync.
+    private RadioButton AddModeButton(string label)
+    {
+        var button = new RadioButton
+        {
+            Content = label,
+            GroupName = "TuningMode",
+            Style = (Style)Application.Current.Resources["SegmentButtonStyle"],
+        };
+        button.Checked += ModeButton_Checked;
+        ModePanel.Children.Add(button);
+        return button;
+    }
+
+    // Index in _availablePresets of the picked preset, or -1 for My tuning.
+    private int SelectedPresetIndex()
+    {
+        for (int i = 0; i < _presetButtons.Count; i++)
+        {
+            if (_presetButtons[i].IsChecked == true)
+                return i;
+        }
+        return -1;
+    }
+
+    private string? SelectedPresetKey()
+    {
+        int index = SelectedPresetIndex();
+        return index >= 0 ? _availablePresets[index].Key : null;
+    }
+
+    private void ModeButton_Checked(object sender, RoutedEventArgs e)
+    {
+        UpdateMode();
+        UpdateDirty();
+    }
+
+    // The mode sits right of the title, or under it when there is no room.
+    private void HeaderGrid_SizeChanged(object sender, SizeChangedEventArgs e) => LayoutHeader();
+
+    private void LayoutHeader()
+    {
+        if (HeaderGrid.ActualWidth <= 0)
+            return;
+        ModePanel.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        double modeWidth = ModePanel.DesiredSize.Width + 10; // the bar's padding and border
+        bool narrow = HeaderGrid.ActualWidth < modeWidth + 16 + 340;
+        Grid.SetRow(ModeBar, narrow ? 1 : 0);
+        Grid.SetColumn(ModeBar, narrow ? 0 : 1);
+        ModeBar.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        ModeBar.Margin = narrow ? new Thickness(0, 14, 0, 0) : new Thickness(16, 0, 0, 0);
+    }
+
+    // Two columns on the Performance tab, one under the other when narrow.
+    private void PerformanceGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool narrow = e.NewSize.Width < 720;
+        PerformanceSideColumn.Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+        PerformanceGrid.ColumnSpacing = narrow ? 0 : 16;
+        PerformanceGrid.RowSpacing = narrow ? 16 : 0;
+        Grid.SetColumn(SideColumn, narrow ? 0 : 1);
+        Grid.SetRow(SideColumn, narrow ? 1 : 0);
+    }
+
+    // Each slider has a label and a caption (range and factory default) on
+    // its row, and a number box for exact values (undervolting in 5 mV
+    // steps by dragging is no fun). The slider and the box are kept in sync.
     private FrameworkElement RowFor(Slider slider) =>
         slider == MinClockSlider ? MinClockRow
         : slider == MaxClockSlider ? MaxClockRow
@@ -343,6 +593,13 @@ public sealed partial class TuningPage : Page
         : slider == VoltageSlider ? VoltageBox
         : slider == VramClockSlider ? VramClockBox
         : PowerBox;
+
+    private (TextBlock Label, TextBlock Caption) TextFor(Slider slider) =>
+        slider == MinClockSlider ? (MinClockLabel, MinClockCaption)
+        : slider == MaxClockSlider ? (MaxClockLabel, MaxClockCaption)
+        : slider == VoltageSlider ? (VoltageLabel, VoltageCaption)
+        : slider == VramClockSlider ? (VramClockLabel, VramClockCaption)
+        : (PowerLabel, PowerCaption);
 
     private bool _syncing;
 
@@ -369,10 +626,18 @@ public sealed partial class TuningPage : Page
         box.Value = slider.Value;
         box.Tag = slider;
         AutomationProperties.SetName(box, label);
-        slider.Tag = new SliderLabel(label, unit, defaultValue, signed);
+        AutomationProperties.SetName(slider, label);
         slider.ValueChanged += Slider_ValueChanged;
         box.ValueChanged += Box_ValueChanged;
-        UpdateHeader(slider);
+
+        // The value itself is in the number box; the row names it and says
+        // how far it goes, plus the factory default when the driver has one.
+        var (labelText, captionText) = TextFor(slider);
+        labelText.Text = label;
+        string caption = Loc.Format("tuning.range", Signed(range.Min, signed), Signed(range.Max, signed), unit);
+        if (defaultValue != 0)
+            caption += " · " + Loc.Format("tuning.default_value", defaultValue, unit);
+        captionText.Text = caption;
     }
 
     private void Box_ValueChanged(NumberBox box, NumberBoxValueChangedEventArgs e)
@@ -385,13 +650,10 @@ public sealed partial class TuningPage : Page
         _syncing = false;
     }
 
-    private sealed record SliderLabel(string Label, string Unit, int Default, bool Signed);
-
     private void Slider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (sender is Slider slider)
         {
-            UpdateHeader(slider);
             if (!_syncing)
             {
                 _syncing = true;
@@ -400,17 +662,6 @@ public sealed partial class TuningPage : Page
             }
         }
         UpdateDirty();
-    }
-
-    private static void UpdateHeader(Slider slider)
-    {
-        if (slider.Tag is not SliderLabel l)
-            return;
-        // The value itself is in the number box; the header names it.
-        string text = $"{l.Label} ({l.Unit})";
-        if (l.Default != 0)
-            text += "  " + Loc.Format("tuning.default_value", l.Default, l.Unit);
-        slider.Header = text;
     }
 
     private void BuildFanCurve(IntRange temp, IntRange speed, IReadOnlyList<FanCurvePoint> curve)
@@ -455,6 +706,72 @@ public sealed partial class TuningPage : Page
         FanGraph.PointChanged -= FanGraph_PointChanged;
         FanGraph.SetCurve(curve.Select(p => (p.TempC, p.SpeedPct)), temp, speed);
         FanGraph.PointChanged += FanGraph_PointChanged;
+        FanPreview.SetCurve(curve.Select(p => (p.TempC, p.SpeedPct)), temp, speed);
+    }
+
+    // The Performance tab's preview follows the editor.
+    private void SyncFanPreview()
+    {
+        var points = FanGraph.Points;
+        for (int i = 0; i < points.Count; i++)
+            FanPreview.UpdatePoint(i, points[i].Temp, points[i].Speed);
+    }
+
+    private void Metrics_Updated() => UpdateLiveTemperature();
+
+    // The driver's fan curve follows the hotspot; the edge temperature
+    // stands in on GPUs that don't report one.
+    private static (double? Temp, bool Hotspot) LiveTemperature()
+    {
+        if (MetricsHistory.Latest is not { } m)
+            return (null, false);
+        if (m.Valid.HasFlag(MetricFlags.Hotspot))
+            return (m.HotspotC, true);
+        if (m.Valid.HasFlag(MetricFlags.Temp))
+            return (m.TempC, false);
+        return (null, false);
+    }
+
+    private void UpdateLiveTemperature()
+    {
+        double? temp = LiveTemperature().Temp;
+        FanGraph.LiveTemperature = temp;
+        FanPreview.LiveTemperature = temp;
+        UpdateFanSummary();
+    }
+
+    // "Hotspot now 78 °C · Zero RPM on · Hysteresis 5 °C" under the preview.
+    private void UpdateFanSummary()
+    {
+        // Slider values in XAML can raise this before the rest exists.
+        if (FanSummaryText is null || ZeroRpmSwitch is null || FanCurveSwitch is null
+            || FanHysteresisSwitch is null || FanHysteresisSlider is null)
+            return;
+        FanSummaryText.Inlines.Clear();
+        var (temp, hotspot) = LiveTemperature();
+        string rest = "";
+        if (temp is double t)
+        {
+            FanSummaryText.Inlines.Add(new Run
+            {
+                Text = Loc.Get(hotspot ? "tuning.fan_summary.hotspot" : "tuning.fan_summary.temp") + " ",
+            });
+            FanSummaryText.Inlines.Add(new Run
+            {
+                Text = $"{t.ToString("0", CultureInfo.CurrentCulture)} °C",
+                Foreground = Res("RedlineInfoTextBrush"),
+            });
+            rest = " · ";
+        }
+        if (_zeroRpmSupported)
+        {
+            rest += Loc.Get(ZeroRpmSwitch.IsOn ? "tuning.fan_summary.zero_rpm_on" : "tuning.fan_summary.zero_rpm_off") + " · ";
+        }
+        // Hysteresis only runs with a custom curve (BuildProfile).
+        rest += FanCurveSwitch.IsOn && FanHysteresisSwitch.IsOn
+            ? Loc.Format("tuning.fan_summary.hysteresis", (int)FanHysteresisSlider.Value)
+            : Loc.Get("tuning.fan_summary.hysteresis_off");
+        FanSummaryText.Inlines.Add(new Run { Text = rest });
     }
 
     // The graph and the number boxes edit the same points.
@@ -468,6 +785,7 @@ public sealed partial class TuningPage : Page
             if (!double.IsNaN(t.Value) && !double.IsNaN(s.Value))
                 FanGraph.UpdatePoint(index, (int)t.Value, (int)s.Value);
         }
+        SyncFanPreview();
         UpdateDirty();
     }
 
@@ -478,18 +796,27 @@ public sealed partial class TuningPage : Page
         _fanRows[index].Temp.Value = temp;
         _fanRows[index].Speed.Value = speed;
         _fanSyncing = false;
+        SyncFanPreview();
+        UpdateDirty();
+    }
+
+    private void ZeroRpm_Toggled(object sender, RoutedEventArgs e)
+    {
+        UpdateFanSummary();
         UpdateDirty();
     }
 
     private void FanCurveSwitch_Toggled(object sender, RoutedEventArgs e)
     {
         UpdateFanCurveArea();
+        UpdateFanSummary();
         UpdateDirty();
     }
 
     private void FanHysteresis_Changed(object sender, object e)
     {
         UpdateFanHysteresis();
+        UpdateFanSummary();
         UpdateDirty();
     }
 
@@ -509,23 +836,17 @@ public sealed partial class TuningPage : Page
         FanCurveArea.IsHitTestVisible = FanCurveSwitch.IsOn;
     }
 
-    private void ModeRadio_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        UpdateMode();
-        UpdateDirty();
-    }
-
     private void UpdateMode()
     {
-        bool preset = ModeRadio.SelectedIndex == 0;
-        // The preset list only means something in preset mode.
-        PresetBox.Visibility = preset ? Visibility.Visible : Visibility.Collapsed;
+        bool preset = SelectedPresetIndex() >= 0;
+        PresetHint.Visibility = preset ? Visibility.Visible : Visibility.Collapsed;
         CustomPanel.Opacity = preset ? 0.4 : 1.0;
         CustomPanel.IsHitTestVisible = !preset;
         // The fan curve is manual tuning too, on its own tab.
         FanCard.Opacity = preset ? 0.4 : 1.0;
         FanCard.IsHitTestVisible = !preset;
         FanPresetHint.Visibility = preset ? Visibility.Visible : Visibility.Collapsed;
+        FanPreviewWell.Opacity = preset ? 0.4 : 1.0;
     }
 
     // Performance, Fan and Test: one card group shown at a time.
@@ -540,12 +861,15 @@ public sealed partial class TuningPage : Page
         TestPage.Visibility = selected == TestTab ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private Profile BuildProfile()
+    // forceCustom builds the manual values even while a preset is picked
+    // (for counting changes).
+    private Profile BuildProfile(bool forceCustom = false)
     {
         var profile = new Profile { Gpu = Gpu.Index, ApplyOnStartup = ApplyOnStartupBox.IsChecked == true };
-        if (ModeRadio.SelectedIndex == 0 && PresetBox.SelectedIndex >= 0)
+        int presetIndex = SelectedPresetIndex();
+        if (!forceCustom && presetIndex >= 0)
         {
-            profile.Tuning.Preset = _availablePresets[PresetBox.SelectedIndex].Key;
+            profile.Tuning.Preset = _availablePresets[presetIndex].Key;
             return profile;
         }
 

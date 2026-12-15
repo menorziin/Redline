@@ -49,6 +49,15 @@ public sealed class AppSettings
     [JsonPropertyName("update_check")] public bool UpdateCheck { get; set; } = true;
     [JsonPropertyName("last_update_check")] public DateTime? LastUpdateCheck { get; set; }
 
+    // The last stress test that finished (Tuning page): passed or failed,
+    // how long it ran, when (UTC), and the voltage and maximum clock offsets
+    // the GPU had then. Null until a test has finished.
+    [JsonPropertyName("last_stress_passed")] public bool? LastStressPassed { get; set; }
+    [JsonPropertyName("last_stress_minutes")] public int? LastStressMinutes { get; set; }
+    [JsonPropertyName("last_stress_at")] public DateTime? LastStressAt { get; set; }
+    [JsonPropertyName("last_stress_voltage_mv")] public int? LastStressVoltageMv { get; set; }
+    [JsonPropertyName("last_stress_freq_mhz")] public int? LastStressFreqMhz { get; set; }
+
     private static string FilePath => Path.Combine(ProfileStore.DataDir, "settings.json");
 
     public static AppSettings Current { get; private set; } = new();
