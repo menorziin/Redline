@@ -16,12 +16,6 @@
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="12">
                         <TextBlock Text="{l:Str Key=settings.appearance}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <RadioButtons x:Name="ThemeRadio" Header="{l:Str Key=settings.theme}"
-                                      SelectionChanged="ThemeRadio_SelectionChanged">
-                            <RadioButton Content="{l:Str Key=settings.theme.system}" />
-                            <RadioButton Content="{l:Str Key=settings.theme.light}" />
-                            <RadioButton Content="{l:Str Key=settings.theme.dark}" />
-                        </RadioButtons>
                         <ComboBox x:Name="LanguageBox" Header="{l:Str Key=settings.language}" MinWidth="240"
                                   SelectionChanged="LanguageBox_SelectionChanged" />
                         <InfoBar x:Name="RestartBar" Severity="Informational" IsClosable="False"

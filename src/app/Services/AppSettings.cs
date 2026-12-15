@@ -8,7 +8,6 @@ namespace Redline.Services;
 public sealed class AppSettings
 {
     // "system", "light" or "dark".
-    [JsonPropertyName("theme")] public string Theme { get; set; } = "system";
 
     // "system" or a language tag from Loc.Languages.
     [JsonPropertyName("language")] public string Language { get; set; } = "system";

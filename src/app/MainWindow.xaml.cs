@@ -15,12 +15,13 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
 
-        SystemBackdrop = new MicaBackdrop();
+        // A solid dark window, the same everywhere (no Mica tint from the
+        // wallpaper).
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
 
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "redline.ico"));
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 760));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.PreferredMinimumWidth = 760;
@@ -34,6 +35,51 @@ public sealed partial class MainWindow : Window
         };
         ContentFrame.Navigate(typeof(DashboardPage));
         Activated += CheckForUpdateOnce;
+
+        // The status card under the menu.
+        MetricsHistory.Start(DispatcherQueue);
+        MetricsHistory.Updated += RefreshStatus;
+        _serviceTimer = DispatcherQueue.CreateTimer();
+        _serviceTimer.Interval = TimeSpan.FromSeconds(5);
+        _serviceTimer.Tick += (_, _) => RefreshService();
+        _serviceTimer.Start();
+        RefreshService();
+        RefreshStatus();
+        Closed += (_, _) =>
+        {
+            _serviceTimer.Stop();
+            MetricsHistory.Updated -= RefreshStatus;
+        };
+    }
+
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _serviceTimer;
+
+    private void RefreshService()
+    {
+        bool running = Autostart.IsServiceRunning();
+        ServiceText.Text = Loc.Get(running ? "nav.status.running" : "nav.status.stopped");
+        ServiceDot.Fill = (Brush)Application.Current.Resources[running ? "RedlineGoodBrush" : "RedlineWarnBrush"];
+    }
+
+    // GPU from the driver once a second; CPU from the frame time helper,
+    // when the advanced measurements are on.
+    private void RefreshStatus()
+    {
+        if (MetricsHistory.Latest is { } m)
+        {
+            var parts = new List<string>();
+            if (m.Valid.HasFlag(Native.RedlineNative.MetricFlags.Temp))
+                parts.Add($"{m.TempC:0} °C");
+            if (m.Valid.HasFlag(Native.RedlineNative.MetricFlags.Power))
+                parts.Add($"{m.BoardPowerW:0} W");
+            GpuStatusText.Text = parts.Count > 0 ? string.Join(" · ", parts) : "—";
+        }
+        var cpu = new List<string>();
+        if (FrametimeHelper.CpuTemperature() is { } t)
+            cpu.Add($"{t:0} °C");
+        if (FrametimeHelper.CpuPower() is { } w)
+            cpu.Add($"{w:0} W");
+        CpuStatusText.Text = cpu.Count > 0 ? string.Join(" · ", cpu) : "—";
     }
 
     // Once per launch look for a new release, if the daily check is due

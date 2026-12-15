@@ -32,6 +32,10 @@
   <ItemGroup>
     <Content Include="Assets\redline.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\redline-64.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Space Grotesk for titles and numbers (SIL OFL 1.1, see Assets\Fonts). -->
+    <Content Include="Assets\Fonts\*.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\README.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

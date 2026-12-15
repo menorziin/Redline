@@ -6,21 +6,23 @@
     xmlns:l="using:Redline.Localization"
     Title="Redline">
 
-    <Grid x:Name="Root">
+    <Grid x:Name="Root" Background="{StaticResource RedlineBackgroundBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
+            <RowDefinition Height="44" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid x:Name="AppTitleBar" Padding="16,0,0,0" ColumnSpacing="12">
+        <!-- Our own title bar, over the menu's color on the left. -->
+        <Grid x:Name="AppTitleBar" Background="{StaticResource RedlineRailBrush}" Padding="18,0,0,0" ColumnSpacing="10"
+              BorderBrush="{StaticResource RedlineCardStrokeBrush}" BorderThickness="0,0,0,1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Image Source="ms-appx:///Assets/redline-64.png" Width="18" Height="18" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="Redline" VerticalAlignment="Center"
-                       Style="{StaticResource CaptionTextBlockStyle}" />
+            <Image Source="ms-appx:///Assets/redline-64.png" Width="20" Height="20" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="Redline" VerticalAlignment="Center" FontSize="16"
+                       FontFamily="{StaticResource RedlineDisplayBoldFont}" FontWeight="Bold" />
         </Grid>
 
         <NavigationView
@@ -28,13 +30,14 @@
             Grid.Row="1"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="True"
+            IsPaneToggleButtonVisible="False"
             PaneDisplayMode="Left"
-            OpenPaneLength="220"
+            OpenPaneLength="232"
             SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem Content="{l:Str Key=nav.dashboard}" Tag="dashboard" IsSelected="True">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE9D9;" />
+                        <FontIcon Glyph="&#xE80F;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="{l:Str Key=nav.graphics}" Tag="graphics">
@@ -58,6 +61,39 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
+
+            <!-- Always in sight: whether the service is keeping the profile
+                 applied, and how hot the GPU and CPU are right now. -->
+            <NavigationView.PaneFooter>
+                <Border Margin="12,8,12,4" Padding="12" CornerRadius="10" BorderThickness="1"
+                        Background="#151619" BorderBrush="#222328">
+                    <StackPanel Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Ellipse x:Name="ServiceDot" Width="8" Height="8" VerticalAlignment="Center"
+                                     Fill="{StaticResource RedlineGoodBrush}" />
+                            <TextBlock x:Name="ServiceText" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                        </StackPanel>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="GPU" FontSize="12" Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                            <TextBlock x:Name="GpuStatusText" Grid.Column="1" Text="—" FontSize="12" HorizontalAlignment="Right" />
+                        </Grid>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="CPU" FontSize="12" Foreground="{StaticResource RedlineTextSecondaryBrush}" />
+                            <TextBlock x:Name="CpuStatusText" Grid.Column="1" Text="—" FontSize="12" HorizontalAlignment="Right" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </NavigationView.PaneFooter>
+
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />

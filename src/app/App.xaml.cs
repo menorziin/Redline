@@ -32,7 +32,7 @@ public partial class App : Application
         string version = typeof(App).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
             .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "dev";
-        Log.Info($"Redline {version.Split('+')[0]} starting, language {Loc.Current}, theme {AppSettings.Current.Theme}");
+        Log.Info($"Redline {version.Split('+')[0]} starting, language {Loc.Current}");
 
         UnhandledException += (_, e) => Log.Error($"unhandled exception: {e.Exception}");
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"unhandled exception: {e.ExceptionObject}");
@@ -53,7 +53,7 @@ public partial class App : Application
             if (!Gpu.Initialize())
                 Log.Error($"GPU initialization failed: {Gpu.StatusName(Gpu.InitStatus)}");
             _panel = new PanelWindow(toggle);
-            Theme.Apply(_panel, AppSettings.Current.Theme);
+            Theme.Apply(_panel);
             _panel.ShowPanel();
             return;
         }
@@ -65,7 +65,7 @@ public partial class App : Application
 
         _window = new MainWindow();
         _window.Closed += (_, _) => Gpu.Shutdown();
-        Theme.Apply(_window, AppSettings.Current.Theme);
+        Theme.Apply(_window);
         _window.Activate();
     }
 

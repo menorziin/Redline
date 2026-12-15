@@ -12,7 +12,6 @@ namespace Redline.Pages;
 
 public sealed partial class SettingsPage : Page
 {
-    private static readonly string[] Themes = ["system", "light", "dark"];
     private bool _loading;
 
     public SettingsPage()
@@ -23,8 +22,6 @@ public sealed partial class SettingsPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         _loading = true;
-
-        ThemeRadio.SelectedIndex = Math.Max(Array.IndexOf(Themes, AppSettings.Current.Theme), 0);
 
         LanguageBox.Items.Clear();
         LanguageBox.Items.Add(Loc.Get("settings.language.system"));
@@ -141,16 +138,6 @@ public sealed partial class SettingsPage : Page
             return;
         AppSettings.Current.UpdateCheck = AutoUpdateSwitch.IsOn;
         AppSettings.Save();
-    }
-
-    private void ThemeRadio_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading || ThemeRadio.SelectedIndex < 0)
-            return;
-        AppSettings.Current.Theme = Themes[ThemeRadio.SelectedIndex];
-        AppSettings.Save();
-        if (App.MainWindowInstance is { } window)
-            Theme.Apply(window, AppSettings.Current.Theme);
     }
 
     private void LanguageBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
